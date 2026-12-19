@@ -67,7 +67,7 @@ def test_picker_keeps_a_long_support_on_the_lag_axis(tmp_path):
     from bayes2mt.interactive import PLDPicker
     p = PLDPicker(waveform_dir(tmp_path), "P", picks=[pick()])
     lo, hi = p.support_limits()
-    assert (lo, hi) == pytest.approx((-2.01, 1.99))         # 4-s window, 401 samples
+    assert (lo, hi) == pytest.approx((-2.0, 2.0))           # 4-s window, 401 samples
     p.set_params(duration=5.0)                               # the slider's old maximum
     assert p.pick.start == pytest.approx(-0.4) and p.pick.start + p.pick.duration == pytest.approx(hi)
     assert "lag axis" in p._notice

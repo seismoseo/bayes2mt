@@ -134,11 +134,15 @@ class PLDPicker:
                    lag axis (:func:`pld.lag_axis_limits`)
     astf_window  : (from, to) [s] of the ASTF panel; ``None`` follows the
                    support (the panel ends just after it)
+    acceleration_channels : channel codes whose records are acceleration
+                   (integrated to velocity), e.g. ``("HG",)``; picks of other
+                   channels start as velocity.  Saved picks keep their units.
     """
 
     def __init__(self, waveform_dir, phase, picks=None, output_dir=None, stations=None,
                  evla=None, evlo=None, evdp=None, defaults=None, display_window=None,
-                 duration_range=None, duration_step=None, slider_ranges=None, astf_window=None):
+                 duration_range=None, duration_step=None, slider_ranges=None, astf_window=None,
+                 acceleration_channels=()):
         if phase not in pld.PHASE_SETUP:
             raise ValueError(f"phase must be one of {list(pld.PHASE_SETUP)}")
         self.waveform_dir, self.phase = Path(waveform_dir), phase
@@ -170,7 +174,9 @@ class PLDPicker:
             q = given.get(sta)
             e = next((o for o in options if q is not None and o.channel == q.channel), options[0])
             self.entries[sta] = e
-            base = q if q is not None and q.channel == e.channel else pld.Pick(sta, phase, e.channel, **start)
+            units = "acceleration" if e.channel in acceleration_channels else "velocity"
+            base = (q if q is not None and q.channel == e.channel else
+                    pld.Pick(sta, phase, e.channel, units=units, **start))
             self.picks[sta] = replace(base, network=e.network, channel=e.channel)
         self.order = list(self.entries)
         self.status = dict.fromkeys(self.order, "pending")
@@ -246,7 +252,7 @@ class PLDPicker:
         low, high = self.duration_range
         # PLD returns a centered ASTF with the extraction window's length.
         # Never scan supports extending beyond that representable time axis.
-        high = min(max(high, p.duration), (len(windows.x)//2 - 1)*windows.dt - p.start)
+        high = min(max(high, p.duration), pld.lag_axis_limits(len(windows.x), windows.dt)[1] - p.start)
         step = max(self.duration_step or windows.dt, windows.dt)
         if high < low:
             raise ValueError("Extraction window is too short for this ASTF support scan")

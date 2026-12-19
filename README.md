@@ -88,8 +88,11 @@ depends on the poorly resolved width, varies most.
   - Components: `Z` for P, `T` for S and SmS.
   - Arrival times are read from the target headers: `a` for P and SmS, `t0` for S.
 - **Picks** (`picks.csv`), one row per station and phase:
-  `phase, network, station, channel, start, duration, shift, freqmin, freqmax, iter_max, interpolate`.
-  The picker writes this file.
+  `phase, network, station, channel, units, start, duration, shift, freqmin, freqmax, iter_max, interpolate,
+  window_start, window_end, filter_mode`. The picker writes this file. `units` is `velocity` or `acceleration`
+  (integrated to velocity). `start` and `duration` give the ASTF support on the lag axis, where 0 means the
+  target and EGF records are aligned on their origin times. A table written by bayes2mt 0.1 is converted once
+  with `pld.upgrade_picks(path, waveform_dir)`.
 - **Duration table** (`tauc_table.csv`), the input of the inversion:
   `code, latitude, longitude, azimuth, vr, tauc, phase, Used, t1, toa`.
   - Only ASTFs with VR ≥ 70 % are kept.

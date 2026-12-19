@@ -92,7 +92,7 @@ def test_widget_callbacks(picker):
     w["accept"].click()
     assert picker.status[first] == "accepted" and picker.current != first
     w["station"].value = "AJD"
-    assert picker.current == "AJD" and w["start"].value == -0.01 and w["duration"].value == 0.11
+    assert picker.current == "AJD" and w["start"].value == 0.0 and w["duration"].value == 0.11
     w["reject"].click()
     assert picker.status["AJD"] == "rejected"
 

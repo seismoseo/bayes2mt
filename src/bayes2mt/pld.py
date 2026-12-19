@@ -54,10 +54,13 @@ def _pl_deconv_many(y, x, dt, start, ends, pad_n, iter_max):
     x = np.append(x, np.zeros(pad_n))
     y = np.append(y, np.zeros(pad_n))
     n = len(x)
-    sr = np.round(1 / dt).astype(int)
-    U1 = _phase_shift_filter(n, dt, ((n - 2) / sr) / 2) * fft(y)
+    # The target is delayed by `lead` samples so that negative lags fit in the
+    # circular window; lag 0 (target and EGF aligned on their origin times) is
+    # therefore sample `lead` of F.
+    lead = (n - 2) / 2
+    U1 = _phase_shift_filter(n, dt, lead * dt) * fft(y)
     U0 = fft(x)
-    t_F = (np.arange(n) - n / 2) * dt
+    t_F = (np.arange(n) - lead) * dt
     i1 = np.argmin(np.abs(t_F - start))
     i2 = np.array([np.argmin(np.abs(t_F - end)) for end in ends])
     idx = np.arange(n)
@@ -118,7 +121,7 @@ def lag_axis_limits(n, dt):
     """First and last lag [s] of the ASTF time axis that :func:`pl_deconv` returns
     for windows of ``n`` samples padded with ``n`` zeros (``pad_n = len(x)``):
     the support of an ASTF must lie between them."""
-    t_F = (np.arange(2 * n) - n) * dt
+    t_F = (np.arange(2 * n) - (n - 1)) * dt           # as in _pl_deconv_many: lag 0 at sample n - 1
     t = t_F[n // 2:-n // 2] if n > 1 else t_F         # the same trim as pl_deconv (one more at the end for odd n)
     return float(t[0]), float(t[-1])
 
@@ -175,16 +178,19 @@ def normalize_area(t, f):
 class Pick:
     """Processing choices for one station and phase (one row of a picks table).
 
-    start, duration : ASTF support [s] on the deconvolution time axis
+    start, duration : ASTF support [s] on the lag axis (0 = target and EGF
+                      aligned on their origin times)
     shift           : extra time shift applied to the EGF window [s]
-    channel         : instrument code; "HG" (accelerometer) is integrated to
-                      velocity before processing
+    channel         : instrument code, as in the SAC file names (e.g. "HH")
+    units           : "velocity" or "acceleration" (integrated to velocity
+                      before processing)
     interpolate     : resample both traces to 500 Hz (Lanczos, a=20)
     """
     station: str
     phase: str
     channel: str
     network: str = ""
+    units: str = "velocity"
     start: float = 0.0
     duration: float = 0.1
     shift: float = 0.0
@@ -236,10 +242,15 @@ def filter_trace(trace, pick):
                      corners=4, zerophase=True)
 
 
-def _read_trace(path, channel, interpolate):
+UNITS = ("velocity", "acceleration")
+
+
+def _read_trace(path, units, interpolate):
     from obspy import read
+    if units not in UNITS:
+        raise ValueError(f"units must be one of {UNITS}, not {units!r}")
     tr = read(str(path))[0]
-    if channel == "HG":
+    if units == "acceleration":
         tr = tr.detrend("demean").taper(0.05).integrate().detrend("demean").taper(0.05)
     if interpolate:
         tr = tr.interpolate(sampling_rate=500, method="lanczos", a=20)
@@ -250,8 +261,8 @@ def prepare_windows(main_sac, egf_sac, pick):
     """Cut origin-time-aligned target and EGF windows for one pick."""
     _, header, _ = PHASE_SETUP[pick.phase]
     start, end = window_bounds(pick)
-    tr_main = _read_trace(main_sac, pick.channel, pick.interpolate)
-    tr_egf = _read_trace(egf_sac, pick.channel, pick.interpolate)
+    tr_main = _read_trace(main_sac, pick.units, pick.interpolate)
+    tr_egf = _read_trace(egf_sac, pick.units, pick.interpolate)
     t_pick = float(tr_main.stats.sac[header])
     out = []
     refs = []
@@ -285,7 +296,7 @@ def retrieve_astf(windows, pick=None):
 
 
 # ------------------------------------------------------------ picks tables
-PICK_COLUMNS = ["phase", "network", "station", "channel", "start", "duration", "shift",
+PICK_COLUMNS = ["phase", "network", "station", "channel", "units", "start", "duration", "shift",
                 "freqmin", "freqmax", "iter_max", "interpolate", "window_start", "window_end",
                 "filter_mode"]
 
@@ -294,10 +305,13 @@ def read_picks(path):
     """Read a picks table (CSV, one row per station and phase) into Picks."""
     import pandas as pd
     tab = pd.read_csv(path, keep_default_na=False)     # empty network stays ""
+    if "units" not in tab.columns:
+        raise ValueError(f"{path} was written by bayes2mt 0.1 (no 'units' column). Convert it once with "
+                         "pld.upgrade_picks(path, waveform_dir); see its help for what changes.")
     def optional_float(value):
         return None if value is None or value == "" else float(value)
     return [Pick(station=str(r["station"]), phase=str(r["phase"]), channel=str(r["channel"]),
-                 network=str(r.get("network", "")), start=float(r["start"]),
+                 network=str(r.get("network", "")), units=str(r["units"]), start=float(r["start"]),
                  duration=float(r["duration"]), shift=float(r["shift"]),
                  freqmin=float(r["freqmin"]), freqmax=float(r["freqmax"]),
                  iter_max=int(r["iter_max"]), interpolate=bool(r["interpolate"]),
@@ -311,6 +325,60 @@ def write_picks(picks, path):
     """Write Picks to a CSV table (the reproducibility record of an analysis)."""
     import pandas as pd
     pd.DataFrame([{k: getattr(p, k) for k in PICK_COLUMNS} for p in picks]).to_csv(path, index=False)
+
+
+def upgrade_picks(path, waveform_dir, acceleration_channels=("HG",)):
+    """Convert, once and in place, a picks table written by bayes2mt 0.1.
+
+    bayes2mt 0.1 labelled the ASTF lag axis one sample early, and it integrated
+    a record when its channel was named "HG".  This function
+
+    - adds one sample interval to every support ``start``, so each pick gives
+      exactly the same ASTF as before, now on the correct lag axis;
+    - writes the ``units`` column: "acceleration" for the channels in
+      ``acceleration_channels``, "velocity" for all others;
+    - moves the lag axis of the ASTF pickles the picker wrote next to the table
+      (``P/``, ``S/direct/``, ``S/moho/``) by one sample as well.
+
+    The original table is kept as ``<name>_bayes2mt-0.1.csv``.  Duration tables
+    written from the old picks should be written again (their onsets ``t1``
+    were one sample early).  Returns the upgraded Picks.
+    """
+    import pickle
+    from pathlib import Path
+
+    import pandas as pd
+    from obspy import read
+
+    from .io import ASTF_LAYOUT, sac_pair_paths
+    path = Path(path)
+    tab = pd.read_csv(path, keep_default_na=False)
+    if "units" in tab.columns:
+        raise ValueError(f"{path} already has a 'units' column: it needs no upgrade")
+    picks = []
+    for _, r in tab.iterrows():
+        q = dict(r)
+        p = Pick(station=str(q["station"]), phase=str(q["phase"]), channel=str(q["channel"]),
+                 network=str(q.get("network", "")))
+        if bool(q["interpolate"]):
+            dt = 1 / 500
+        else:
+            main, _ = sac_pair_paths(waveform_dir, p.station, p.channel, PHASE_SETUP[p.phase][0], p.network or None)
+            dt = 1 / read(str(main), headonly=True)[0].stats.sampling_rate
+        q["start"] = round(float(q["start"]) + dt, 6)
+        q["units"] = "acceleration" if p.channel in acceleration_channels else "velocity"
+        picks.append(q)
+    path.rename(path.with_name(f"{path.stem}_bayes2mt-0.1{path.suffix}"))
+    columns = [c for c in PICK_COLUMNS if c in tab.columns or c == "units"]
+    pd.DataFrame(picks, columns=columns).to_csv(path, index=False)
+    for subdirs, name, _, _ in ASTF_LAYOUT.values():
+        for f in (path.parent / subdirs[0]).glob(name.format(code="*")):
+            with open(f, "rb") as h:
+                t, astf, vr = pickle.load(h)
+            if len(t) > 1:
+                with open(f, "wb") as h:
+                    pickle.dump([np.asarray(t) + (t[1] - t[0]), astf, vr], h)
+    return read_picks(path)
 
 
 def retrieve_from_picks(picks, waveform_dir):
