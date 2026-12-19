@@ -4,7 +4,7 @@ site_url: https://bayes2mt.readthedocs.io/
 repo_url: https://github.com/seismoseo/bayes2mt
 repo_name: seismoseo/bayes2mt
 edit_uri: edit/main/docs/
-copyright: bayes2mt v0.2.0 &middot; Made by Min-Seong Seo / SGTL, SNU
+copyright: bayes2mt v0.2.1 &middot; Made by Min-Seong Seo / SGTL, SNU
 
 theme:
   name: material

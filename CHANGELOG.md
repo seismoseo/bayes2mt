@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1 (2026-12-20)
+
+### Fixed
+
+- **`pld.upgrade_picks` at half-sample ties.** A support edge exactly halfway between two samples (common when
+  picks were set on a 0.01-s grid for records at 200 or 250 samples/s) could take the neighboring sample after the
+  conversion, because rounding decides such a tie. Those edges are now moved onto the sample 0.1 used; every other
+  pick converts as before. The 29 picks of a Parkfield table reproduce their 0.1 ASTFs bit for bit; 0.2.0 changed
+  one VR (92.98 to 93.01 %). `move_astf_files=False` converts a table again without moving the saved ASTF files a second time.
+- **Windows of records sampled at different fractions of a second.** When target and EGF records start at
+  different fractions of a sample, cutting both to the same times could give one sample more in one of them, and
+  `pld.prepare_windows` refused the pair. The EGF window now takes the target's number of samples from its sample
+  nearest the window start. Windows that were cut before are unchanged (13,762 of 13,762 cuts of seven global
+  events bit for bit).
+
 ## 0.2.0 (2026-12-19)
 
 ### Please read: picks tables of 0.1 need a one-time conversion

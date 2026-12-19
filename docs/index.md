@@ -3,7 +3,7 @@
 **Rupture length, width, directivity and stress drop of small earthquakes from second-degree moments.**
 
 !!! info inline end "Version"
-    **v0.2.0** &middot; [Changelog](https://github.com/seismoseo/bayes2mt/blob/main/CHANGELOG.md) &middot; [GitHub](https://github.com/seismoseo/bayes2mt)
+    **v0.2.1** &middot; [Changelog](https://github.com/seismoseo/bayes2mt/blob/main/CHANGELOG.md) &middot; [GitHub](https://github.com/seismoseo/bayes2mt)
 
 Give bayes2mt the records of an earthquake and of a smaller one nearby, its empirical Green's function (EGF). It then:
 

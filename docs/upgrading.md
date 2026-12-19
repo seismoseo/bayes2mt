@@ -24,11 +24,19 @@ pld.upgrade_picks("my_event_astf/picks.csv", "my_event")          # once
 
 This
 
-- adds one sample interval to every support `start`, so each pick gives the same ASTF as before;
+- adds one sample interval to every support `start`, so each pick gives the same ASTF as before. A support edge
+  that lies exactly halfway between two samples (for example a start of −0.05 s on records at 250 samples/s) is
+  moved onto the sample 0.1 used, since at such a tie rounding alone decides the sample; `duration` then changes by
+  half a sample;
 - writes the `units` column: `acceleration` for `HG` channels (`acceleration_channels=` to change this),
   `velocity` for all others;
 - shifts the time axes of the ASTF files the picker saved beside the table by one sample;
 - keeps the original table as `picks_bayes2mt-0.1.csv`.
+
+A table converted by bayes2mt 0.2.0 may still hold edges halfway between samples, and a few of them can take the
+neighboring sample (a VR differing in the second decimal). To convert it again, copy `picks_bayes2mt-0.1.csv` back
+to `picks.csv` and run `pld.upgrade_picks("my_event_astf/picks.csv", "my_event", move_astf_files=False)`: the ASTF
+files moved the first time. Picks changed since the first conversion are replaced by the converted 0.1 picks.
 
 Then write the duration table again, since its onsets `t1` were one sample early:
 

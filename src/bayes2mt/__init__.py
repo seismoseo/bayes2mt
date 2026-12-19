@@ -19,6 +19,6 @@ io, config     file formats and constants
 """
 from . import config, geometry, io, moments, pld, prepare, relloc, stressdrop, synthetic
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = ["config", "geometry", "io", "moments", "pld", "prepare", "relloc", "stressdrop", "synthetic"]

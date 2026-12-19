@@ -345,7 +345,15 @@ def prepare_windows(main_sac, egf_sac, pick):
                              f"({start:g} to {end:g} s from the arrival); shorten the window "
                              "(window_start, window_end)")
         w = filter_trace(tr, pick)
-        w = w.slice(t_ref + start, t_ref + end).detrend("demean").taper(0.05)
+        if not out:
+            w = w.slice(t_ref + start, t_ref + end)
+        else:
+            # The EGF window takes as many samples as the target window, from its sample nearest the start.
+            # Slicing both to the same end time gives one sample more in one of them when the two records
+            # are sampled at different fractions of a second.
+            w = w.slice(t_ref + start, t_ref + end + w.stats.delta)
+            w.data = w.data[:len(out[0])]
+        w = w.detrend("demean").taper(0.05)
         out.append(w)
         refs.append(t_ref)
     if out[0].stats.sampling_rate != out[1].stats.sampling_rate or len(out[0]) != len(out[1]):
@@ -384,17 +392,21 @@ def read_picks(path):
     if "units" not in tab.columns:
         raise ValueError(f"{path} was written by bayes2mt 0.1 (no 'units' column). Convert it once with "
                          "pld.upgrade_picks(path, waveform_dir); see its help for what changes.")
+    return [_pick_from_row(r) for _, r in tab.iterrows()]
+
+
+def _pick_from_row(r):
+    """One row of a picks table (a pandas row or a dict) as a Pick."""
     def optional_float(value):
         return None if value is None or value == "" else float(value)
-    return [Pick(station=str(r["station"]), phase=str(r["phase"]), channel=str(r["channel"]),
-                 network=str(r.get("network", "")), units=str(r["units"]), start=float(r["start"]),
-                 duration=float(r["duration"]), shift=float(r["shift"]),
-                 freqmin=float(r["freqmin"]), freqmax=float(r["freqmax"]),
-                 iter_max=int(r["iter_max"]), interpolate=bool(r["interpolate"]),
-                 window_start=optional_float(r.get("window_start")),
-                 window_end=optional_float(r.get("window_end")),
-                 filter_mode=str(r.get("filter_mode") or "auto"))
-            for _, r in tab.iterrows()]
+    return Pick(station=str(r["station"]), phase=str(r["phase"]), channel=str(r["channel"]),
+                network=str(r.get("network", "")), units=str(r["units"]), start=float(r["start"]),
+                duration=float(r["duration"]), shift=float(r["shift"]),
+                freqmin=float(r["freqmin"]), freqmax=float(r["freqmax"]),
+                iter_max=int(r["iter_max"]), interpolate=bool(r["interpolate"]),
+                window_start=optional_float(r.get("window_start")),
+                window_end=optional_float(r.get("window_end")),
+                filter_mode=str(r.get("filter_mode") or "auto"))
 
 
 def write_picks(picks, path):
@@ -403,24 +415,66 @@ def write_picks(picks, path):
     pd.DataFrame([{k: getattr(p, k) for k in PICK_COLUMNS} for p in picks]).to_csv(path, index=False)
 
 
-def upgrade_picks(path, waveform_dir, acceleration_channels=("HG",)):
+def _upgraded_support(n0, dt, start, duration):
+    """(start, duration) of a bayes2mt 0.1 pick on this version's lag axis.
+
+    For windows of ``n0`` samples, the result selects the same ASTF samples as
+    0.1 did, with neither edge halfway between two samples.  Usually that is
+    ``start + dt`` with the same duration; an edge at such a tie is moved onto
+    the sample 0.1 used, written with the fewest decimals that keep it there.
+    """
+    n = 2 * n0                                        # windows padded with as many zeros (pad_n = len(x))
+    old = (np.arange(n) - n / 2) * dt                 # the lag axis of 0.1
+    new = (np.arange(n) - (n - 2) / 2) * dt           # the lag axis of _pl_deconv_many
+    i1 = int(np.argmin(np.abs(old - start)))          # the samples of 0.1's support [i1, i2)
+    i2 = int(np.argmin(np.abs(old - (start + duration))))
+
+    def clear(t, i):
+        """Is sample i nearest to t on the new axis, by more than rounding?"""
+        d = np.abs(new - t)
+        return int(np.argmin(d)) == i and np.partition(d, 1)[1] - d[i] > 1e-9
+
+    s, e = start + dt, start + duration + dt
+    if clear(round(s, 6), i1) and clear(round(s, 6) + duration, i2):
+        return round(s, 6), duration                  # the plain conversion
+    s = s if clear(s, i1) else new[i1]
+    e = e if clear(e, i2) else new[i2]
+    for digits in (6, 9, 12):
+        s_out, u_out = round(float(s), digits), round(float(e - s), digits)
+        if clear(s_out, i1) and clear(s_out + u_out, i2):
+            return s_out, u_out
+    return float(new[i1]), float(new[i2] - new[i1])
+
+
+def upgrade_picks(path, waveform_dir, acceleration_channels=("HG",), move_astf_files=True):
     """Convert, once and in place, a picks table written by bayes2mt 0.1.
 
     bayes2mt 0.1 labeled the ASTF lag axis one sample early, and it integrated
     a record when its channel was named "HG".  This function
 
     - adds one sample interval to every support ``start``, so each pick gives
-      exactly the same ASTF as before, now on the correct lag axis;
+      exactly the same ASTF as before, now on the correct lag axis.  Where a
+      support edge lies exactly halfway between two samples, it is moved onto
+      the sample that 0.1 used (``duration`` changes by half a sample), because
+      at such a tie rounding alone decides which sample is taken;
     - writes the ``units`` column: "acceleration" for the channels in
       ``acceleration_channels``, "velocity" for all others;
     - moves the lag axis of the ASTF pickles the picker wrote next to the table
-      (``P/``, ``S/direct/``, ``S/moho/``) by one sample as well.
+      (``P/``, ``S/direct/``, ``S/moho/``) by one sample as well, unless
+      ``move_astf_files`` is False.
 
     The original table is kept as ``<name>_bayes2mt-0.1.csv``.  Duration tables
     written from the old picks should be written again (their onsets ``t1``
     were one sample early).  Returns the upgraded Picks.
+
+    A table converted by bayes2mt 0.2.0 may hold edges halfway between two
+    samples.  To convert it again, copy ``<name>_bayes2mt-0.1.csv`` back to
+    ``<name>.csv`` and call this function with ``move_astf_files=False`` (the
+    ASTF files moved the first time).  Picks changed since the first
+    conversion are replaced by the converted 0.1 picks.
     """
     import pickle
+    import warnings
     from pathlib import Path
 
     import pandas as pd
@@ -434,26 +488,29 @@ def upgrade_picks(path, waveform_dir, acceleration_channels=("HG",)):
     picks = []
     for _, r in tab.iterrows():
         q = dict(r)
-        p = Pick(station=str(q["station"]), phase=str(q["phase"]), channel=str(q["channel"]),
-                 network=str(q.get("network", "")))
-        if bool(q["interpolate"]):
-            dt = 1 / 500
-        else:
-            main, _ = sac_pair_paths(waveform_dir, p.station, p.channel, PHASE_SETUP[p.phase][0], p.network or None)
-            dt = 1 / read(str(main), headonly=True)[0].stats.sampling_rate
-        q["start"] = round(float(q["start"]) + dt, 6)
-        q["units"] = "acceleration" if p.channel in acceleration_channels else "velocity"
+        q["units"] = "acceleration" if str(q["channel"]) in acceleration_channels else "velocity"
+        p = _pick_from_row(q)
+        main, egf = sac_pair_paths(waveform_dir, p.station, p.channel, PHASE_SETUP[p.phase][0], p.network or None)
+        try:
+            w = prepare_windows(main, egf, p)          # the support's samples depend on the window length
+            q["start"], q["duration"] = _upgraded_support(len(w.x), w.dt, p.start, p.duration)
+        except ValueError as err:                      # this pick cannot be retrieved anyway; convert it plainly
+            dt = 1 / 500 if p.interpolate else 1 / read(str(main), headonly=True)[0].stats.sampling_rate
+            q["start"] = round(p.start + dt, 6)
+            warnings.warn(f"{p.station} {p.phase}: start moved by one sample without checking for an edge "
+                          f"halfway between samples, because the windows could not be cut: {err}")
         picks.append(q)
     path.rename(path.with_name(f"{path.stem}_bayes2mt-0.1{path.suffix}"))
     columns = [c for c in PICK_COLUMNS if c in tab.columns or c == "units"]
     pd.DataFrame(picks, columns=columns).to_csv(path, index=False)
-    for subdirs, name, _, _ in ASTF_LAYOUT.values():
-        for f in (path.parent / subdirs[0]).glob(name.format(code="*")):
-            with open(f, "rb") as h:
-                t, astf, vr = pickle.load(h)
-            if len(t) > 1:
-                with open(f, "wb") as h:
-                    pickle.dump([np.asarray(t) + (t[1] - t[0]), astf, vr], h)
+    if move_astf_files:
+        for subdirs, name, _, _ in ASTF_LAYOUT.values():
+            for f in (path.parent / subdirs[0]).glob(name.format(code="*")):
+                with open(f, "rb") as h:
+                    t, astf, vr = pickle.load(h)
+                if len(t) > 1:
+                    with open(f, "wb") as h:
+                        pickle.dump([np.asarray(t) + (t[1] - t[0]), astf, vr], h)
     return read_picks(path)
 
 
