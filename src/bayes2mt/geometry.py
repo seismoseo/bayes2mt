@@ -13,7 +13,9 @@ so each row of G is [1, -2 s1, -2 s2, s1^2, 2 s1 s2, s2^2].
 """
 from __future__ import annotations
 
+import hashlib
 import os
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -23,11 +25,26 @@ from .config import PACKAGE_DATA, TAUP_PHASES
 
 
 # ------------------------------------------------------------ take-off angles
+def _writable(path):
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / f".write-test-{os.getpid()}"
+        probe.touch()
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def _cache_dir():
-    base = os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))
-    path = Path(base) / "bayes2mt"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    """Folder for compiled TauP models: ``$XDG_CACHE_HOME/bayes2mt`` (default
+    ``~/.cache/bayes2mt``); if that cannot be written (read-only home), one
+    in the system's temporary folder."""
+    base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "bayes2mt"
+    if _writable(base):
+        return base
+    shared = Path(tempfile.gettempdir()) / "bayes2mt"
+    return shared if _writable(shared) else Path(tempfile.mkdtemp(prefix="bayes2mt-"))
 
 
 @lru_cache(maxsize=4)
@@ -37,15 +54,20 @@ def taup_model(nd_file=None):
 
     A gradient model is used instead of the layered one because take-off
     angles of first arrivals jump at sharp discontinuities.  The compiled
-    ``.npz`` is cached in ``~/.cache/bayes2mt``.
+    ``.npz`` is cached in ``~/.cache/bayes2mt`` under the file name and a hash
+    of its content, so two models with the same file name do not mix.
     """
     from obspy.taup import TauPyModel
     from obspy.taup.taup_create import build_taup_model
 
     nd = Path(nd_file) if nd_file else PACKAGE_DATA / "gradient.nd"
-    out = _cache_dir() / (nd.stem + ".npz")
-    if not out.exists() or out.stat().st_mtime < nd.stat().st_mtime:
-        build_taup_model(str(nd), output_folder=str(_cache_dir()), verbose=False)
+    folder = _cache_dir()
+    out = folder / f"{nd.stem}-{hashlib.sha256(nd.read_bytes()).hexdigest()[:12]}.npz"
+    if not out.exists():
+        # build beside the cache, then rename: parallel workers never read a half-written file
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            build_taup_model(str(nd), output_folder=tmp, verbose=False)
+            os.replace(Path(tmp) / f"{nd.stem}.npz", out)
     return TauPyModel(model=str(out))
 
 
