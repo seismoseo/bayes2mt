@@ -180,6 +180,9 @@ class Pick:
     iter_max: int = 100
     interpolate: bool = False
     extra: dict = field(default_factory=dict)
+    window_start: float | None = None  # seconds from target arrival; None keeps phase default
+    window_end: float | None = None
+    filter_mode: str = "auto"         # auto (legacy), bandpass, or highpass
 
 
 @dataclass
@@ -190,6 +193,34 @@ class Windows:
     dt: float
     pick: Pick
     traces: tuple = ()        # unfiltered (target, egf) traces, for plotting
+    t: np.ndarray | None = None  # window sample times relative to its arrival center
+
+
+def window_bounds(pick):
+    """Extraction limits [s from the target pick]; old Picks keep phase defaults."""
+    start = -WINDOW_BEFORE if pick.window_start is None else float(pick.window_start)
+    end = PHASE_SETUP[pick.phase][2] if pick.window_end is None else float(pick.window_end)
+    if not np.isfinite([start, end]).all() or start >= end:
+        raise ValueError("window_start and window_end must be finite, with start < end")
+    return start, end
+
+
+def filter_trace(trace, pick):
+    """Apply one pair's declared filter, shared by extraction and context plots."""
+    tr = trace.copy().detrend("demean").taper(0.05)
+    mode = pick.filter_mode
+    if mode not in ("auto", "bandpass", "highpass"):
+        raise ValueError("filter_mode must be 'auto', 'bandpass', or 'highpass'")
+    nyquist = .5 * tr.stats.sampling_rate
+    if not 0 < pick.freqmin < nyquist:
+        raise ValueError("freqmin must be positive and below Nyquist")
+    highpass = mode == "highpass" or (mode == "auto" and pick.freqmax >= nyquist)
+    if highpass:
+        return tr.filter("highpass", freq=pick.freqmin, corners=4, zerophase=True)
+    if not pick.freqmin < pick.freqmax < nyquist:
+        raise ValueError("bandpass requires freqmin < freqmax < Nyquist")
+    return tr.filter("bandpass", freqmin=pick.freqmin, freqmax=pick.freqmax,
+                     corners=4, zerophase=True)
 
 
 def _read_trace(path, channel, interpolate):
@@ -204,21 +235,26 @@ def _read_trace(path, channel, interpolate):
 
 def prepare_windows(main_sac, egf_sac, pick):
     """Cut origin-time-aligned target and EGF windows for one pick."""
-    _, header, after = PHASE_SETUP[pick.phase]
+    _, header, _ = PHASE_SETUP[pick.phase]
+    start, end = window_bounds(pick)
     tr_main = _read_trace(main_sac, pick.channel, pick.interpolate)
     tr_egf = _read_trace(egf_sac, pick.channel, pick.interpolate)
     t_pick = float(tr_main.stats.sac[header])
     out = []
+    refs = []
     for tr, shift in ((tr_main, 0.0), (tr_egf, pick.shift)):
         t_ref = tr.stats.starttime - tr.stats.sac.b + t_pick + shift
-        w = tr.copy().detrend("demean").taper(0.05)
-        if pick.freqmax < 0.5 * tr.stats.sampling_rate:
-            w = w.filter("bandpass", freqmin=pick.freqmin, freqmax=pick.freqmax, corners=4, zerophase=True)
-        else:          # what ObsPy's bandpass does at or above Nyquist, without its warning
-            w = w.filter("highpass", freq=pick.freqmin, corners=4, zerophase=True)
-        w = w.slice(t_ref - WINDOW_BEFORE, t_ref + after).detrend("demean").taper(0.05)
+        if tr.stats.starttime > t_ref + start + tr.stats.delta or tr.stats.endtime < t_ref + end - tr.stats.delta:
+            raise ValueError("Requested extraction window exceeds waveform coverage")
+        w = filter_trace(tr, pick)
+        w = w.slice(t_ref + start, t_ref + end).detrend("demean").taper(0.05)
         out.append(w)
-    return Windows(out[0].data, out[1].data, 1 / out[0].stats.sampling_rate, pick, (tr_main, tr_egf))
+        refs.append(t_ref)
+    if out[0].stats.sampling_rate != out[1].stats.sampling_rate or len(out[0]) != len(out[1]):
+        raise ValueError("Target and EGF windows must have the same sample rate and length")
+    times = out[0].times() + float(out[0].stats.starttime - refs[0])
+    return Windows(out[0].data, out[1].data, 1 / out[0].stats.sampling_rate,
+                   pick, (tr_main, tr_egf), times)
 
 
 def retrieve_astf(windows, pick=None):
@@ -229,23 +265,32 @@ def retrieve_astf(windows, pick=None):
     p = pick or windows.pick
     f, t, vr = pl_deconv(windows.y, windows.x, windows.dt, p.start, p.start + p.duration,
                          len(windows.x), p.iter_max)
+    if (p.window_start is not None or p.window_end is not None) and (
+            p.start < t[0] - 1.01*windows.dt or p.start+p.duration > t[-1] + 1.01*windows.dt):
+        raise ValueError("ASTF support exceeds the returned lag axis; lengthen the extraction window or shorten the support")
     return ASTF(t - p.shift, f, float(vr), p.station, p.phase)
 
 
 # ------------------------------------------------------------ picks tables
 PICK_COLUMNS = ["phase", "network", "station", "channel", "start", "duration", "shift",
-                "freqmin", "freqmax", "iter_max", "interpolate"]
+                "freqmin", "freqmax", "iter_max", "interpolate", "window_start", "window_end",
+                "filter_mode"]
 
 
 def read_picks(path):
     """Read a picks table (CSV, one row per station and phase) into Picks."""
     import pandas as pd
     tab = pd.read_csv(path, keep_default_na=False)     # empty network stays ""
+    def optional_float(value):
+        return None if value is None or value == "" else float(value)
     return [Pick(station=str(r["station"]), phase=str(r["phase"]), channel=str(r["channel"]),
                  network=str(r.get("network", "")), start=float(r["start"]),
                  duration=float(r["duration"]), shift=float(r["shift"]),
                  freqmin=float(r["freqmin"]), freqmax=float(r["freqmax"]),
-                 iter_max=int(r["iter_max"]), interpolate=bool(r["interpolate"]))
+                 iter_max=int(r["iter_max"]), interpolate=bool(r["interpolate"]),
+                 window_start=optional_float(r.get("window_start")),
+                 window_end=optional_float(r.get("window_end")),
+                 filter_mode=str(r.get("filter_mode") or "auto"))
             for _, r in tab.iterrows()]
 
 

@@ -100,6 +100,22 @@ depends on the poorly resolved width, varies most.
   events, widen the bounds; for any event, check that the posterior of τc does not pile up at a bound. The
   settings of each event of the paper are in its archive (`manuscript/sdm_paper/data/event_settings.csv`).
 
+### Configurable extraction and display windows
+
+`pld.Pick` accepts optional `window_start` and `window_end` (seconds from the target arrival),
+plus `filter_mode="bandpass"`, `"highpass"`, or `"auto"` (the legacy behavior). For example,
+`Pick(..., window_start=-1, window_end=3, freqmin=1, freqmax=20, filter_mode="bandpass")`
+uses the same 1–20 Hz filter and arrival-relative cut on both origin-referenced records.
+These fields are saved in `picks.csv` and are honored by batch ASTF retrieval. Older CSVs retain
+all their original defaults.
+
+`PLDPicker(..., display_window=(-3, 12), duration_range=(0.04, 2.0), duration_step=0.02)`
+provides longer visual context and support scans. Cut start/end, Plot start/end, Scan max and
+filter mode are editable in the widget. The shaded pair-plot region is the extraction window;
+context changes do not alter the deconvolution. Pick/curve/reconstruction axes follow the chosen
+windows. Extraction lengths must permit the requested ASTF support; direct P windows should be
+checked for contamination by the following S arrival.
+
 ## Units and conventions
 
 | Quantity | Unit or convention |

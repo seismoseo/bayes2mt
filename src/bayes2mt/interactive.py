@@ -31,14 +31,15 @@ import numpy as np
 import pandas as pd
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
-from matplotlib.ticker import MultipleLocator
+from matplotlib.ticker import AutoMinorLocator, MaxNLocator, MultipleLocator
 from PIL import Image
 
 from . import pld
 from .config import VR_THRESHOLD
 from .io import ASTF_LAYOUT, TABLE_COLUMNS, load_astf, sac_pair_paths
 
-PARAMS = ("start", "duration", "shift", "freqmin", "freqmax", "iter_max", "interpolate")
+PARAMS = ("start", "duration", "shift", "freqmin", "freqmax", "iter_max", "interpolate",
+          "window_start", "window_end", "filter_mode")
 # Starting values for a station without a saved pick.
 DEFAULT_PICK = dict(start=-0.02, duration=0.10, shift=0.0, freqmin=1.0, freqmax=100.0,
                     iter_max=100, interpolate=False)
@@ -105,7 +106,8 @@ def _cached(cache, key, make):
 
 
 def _window_key(p):
-    return (p.station, p.network, p.channel, p.shift, p.freqmin, p.freqmax, p.interpolate)
+    return (p.station, p.network, p.channel, p.shift, p.freqmin, p.freqmax, p.interpolate,
+            p.window_start, p.window_end, p.filter_mode)
 
 
 class PLDPicker:
@@ -129,12 +131,22 @@ class PLDPicker:
     """
 
     def __init__(self, waveform_dir, phase, picks=None, output_dir=None, stations=None,
-                 evla=None, evlo=None, evdp=None, defaults=None):
+                 evla=None, evlo=None, evdp=None, defaults=None, display_window=None,
+                 duration_range=None, duration_step=None):
         if phase not in pld.PHASE_SETUP:
             raise ValueError(f"phase must be one of {list(pld.PHASE_SETUP)}")
         self.waveform_dir, self.phase = Path(waveform_dir), phase
         self.output_dir = Path(output_dir) if output_dir is not None else None
         self.hypocenter = (evla, evlo, evdp)
+        self.display_window = tuple(display_window or (-pld.WINDOW_BEFORE, DISPLAY_AFTER))
+        self.duration_range = None if duration_range is None else tuple(duration_range)
+        self.duration_step = duration_step
+        if len(self.display_window) != 2 or self.display_window[0] >= self.display_window[1]:
+            raise ValueError("display_window must be (start, end) with start < end")
+        if self.duration_range is not None and not 0 < self.duration_range[0] < self.duration_range[1]:
+            raise ValueError("duration_range must be a positive (minimum, maximum)")
+        if duration_step is not None and duration_step <= 0:
+            raise ValueError("duration_step must be positive")
         candidates = find_stations(waveform_dir, phase, stations)
         if not candidates:
             raise FileNotFoundError(f"no {phase} target/EGF SAC pairs in {waveform_dir}")
@@ -210,9 +222,22 @@ class PLDPicker:
         (recomputed only when the window, start or iteration count changes)."""
         p = self.picks[station or self.current]
         w = self.windows(p.station)
-        return _cached(self._curves, _window_key(p) + (p.start, p.iter_max),
+        return _cached(self._curves, _window_key(p) + (p.start, p.iter_max, self.duration_range,
+                                                       self.duration_step),
                        lambda: pld.tradeoff_curve(w.y, w.x, w.dt, p.start,
-                                                  pld.default_durations(p.start, w.dt), p.iter_max))
+                                                  self._durations(p, w), p.iter_max))
+
+    def _durations(self, p, windows):
+        if self.duration_range is None:
+            return pld.default_durations(p.start, windows.dt)
+        low, high = self.duration_range
+        # PLD returns a centered ASTF with the extraction window's length.
+        # Never scan supports extending beyond that representable time axis.
+        high = min(max(high, p.duration), (len(windows.x)//2 - 1)*windows.dt - p.start)
+        step = max(self.duration_step or windows.dt, windows.dt)
+        if high < low:
+            raise ValueError("Extraction window is too short for this ASTF support scan")
+        return np.arange(low, high + step*.1, step)
 
     def compute(self, station=None):
         """ASTF of the current settings (cached), exactly as :func:`pld.retrieve_astf`."""
@@ -254,10 +279,28 @@ class PLDPicker:
         unknown = set(kw) - set(PARAMS)
         if unknown:
             raise TypeError(f"unknown parameter(s) {sorted(unknown)}; allowed: {PARAMS}")
-        cast = {k: (round(float(v), 6) if k in ("start", "duration", "shift") else
+        cast = {k: (None if v is None and k in ("window_start", "window_end") else
+                    str(v) if k == "filter_mode" else
+                    round(float(v), 6) if k in ("start", "duration", "shift", "window_start", "window_end") else
                     int(v) if k == "iter_max" else bool(v) if k == "interpolate" else float(v))
                 for k, v in kw.items()}
-        self.picks[self.current] = replace(self.pick, **cast)
+        changed = replace(self.pick, **cast)
+        pld.window_bounds(changed)
+        self.picks[self.current] = changed
+        self._refresh()
+
+    def set_display_window(self, start, end):
+        """Change plotting context without changing deconvolution samples."""
+        if not np.isfinite([start, end]).all() or start >= end:
+            raise ValueError("Plot start must be less than plot end")
+        self.display_window = (float(start), float(end))
+        self._refresh()
+
+    def set_scan_max(self, value):
+        low = .02 if self.duration_range is None else self.duration_range[0]
+        if value <= low:
+            raise ValueError("Scan maximum must exceed its minimum")
+        self.duration_range = (low, float(value))
         self._refresh()
 
     def accept(self, station=None):
@@ -364,20 +407,15 @@ class PLDPicker:
 
     # -------------------------------------------------------------- figure
     def _display_traces(self, w):
-        """Target and EGF filtered and cut from 0.5 s before to 1 s after the
-        pick, without the final taper."""
+        """Long plotting context with exactly the extraction filter; no final taper."""
         p = w.pick
         tr_main, tr_egf = w.traces
         t_pick = float(tr_main.stats.sac[pld.PHASE_SETUP[p.phase][1]])
         out = []
         for tr, shift in ((tr_main, 0.0), (tr_egf, p.shift)):
             t_ref = tr.stats.starttime - tr.stats.sac.b + t_pick + shift
-            with warnings.catch_warnings():
-                warnings.filterwarnings("ignore", message="Selected high corner frequency")
-                out.append(tr.copy().detrend("demean").taper(0.05)
-                           .filter("bandpass", freqmin=p.freqmin, freqmax=p.freqmax, corners=4,
-                                   zerophase=True)
-                           .slice(t_ref - pld.WINDOW_BEFORE, t_ref + DISPLAY_AFTER))
+            out.append(pld.filter_trace(tr, p).slice(t_ref + self.display_window[0],
+                                                     t_ref + self.display_window[1]))
         return out
 
     def auto_zoom(self, station=None):
@@ -414,9 +452,8 @@ class PLDPicker:
             h[f"{key}_chosen"] = axk.scatter([], [], s=180, facecolors="none", edgecolors="b", lw=2.5,
                                              zorder=4)
             h[f"{key}_vline"] = axk.axvline(0.0, color="b", lw=1.5, alpha=0.4)
-            axk.set_xlim(0, 0.4)
-            axk.xaxis.set_major_locator(MultipleLocator(0.04))
-            axk.xaxis.set_minor_locator(MultipleLocator(0.01))
+            axk.xaxis.set_major_locator(MaxNLocator(7))
+            axk.xaxis.set_minor_locator(AutoMinorLocator(4))
             axk.set_xlabel("ASTF duration (s)", fontsize=14)
             axk.set_ylabel("Misfit (1 - VR/100)", fontsize=14)
             axk.set_title(title, fontsize=16)
@@ -430,19 +467,20 @@ class PLDPicker:
         h["tau_bar"], = axa.plot([], [], color="r", lw=4)
         h["centroid"] = axa.scatter([], [], s=80, color="k", zorder=10)
         axa.set_xlim(-0.15, 0.3)
-        axa.set_xlabel("Time (s)", fontsize=14)
+        axa.set_xlabel("Deconvolution lag (s)", fontsize=14)
         axa.set_title("ASTF", fontsize=16)
 
         axp = ax["pair"]
         h["target"], = axp.plot([], [], color="k", lw=1.5, label="Target")
         h["egf"], = axp.plot([], [], color="b", lw=1.5, label="EGF")
-        axp.axvline(x=pld.WINDOW_BEFORE, color="r", lw=5, alpha=0.25)
+        axp.axvline(x=0, color="r", lw=2, alpha=0.5)
+        h["extraction_span"] = None
         leg = axp.legend(prop={"size": 11}, loc="upper left", ncol=2)
         leg.get_frame().set_edgecolor("none")
-        axp.set_xticks(np.arange(0, 1.6, 0.3))
+        axp.xaxis.set_major_locator(MaxNLocator(6))
         axp.set_yticks([])
-        axp.set_xlim(0.0, pld.WINDOW_BEFORE + DISPLAY_AFTER)
-        axp.set_xlabel("Time (s)", fontsize=14)
+        axp.set_xlim(*self.display_window)
+        axp.set_xlabel("Time from arrival (s)", fontsize=14)
         axp.set_title("Target - EGF pair", fontsize=16)
         axp.grid()
 
@@ -450,7 +488,8 @@ class PLDPicker:
         h["data"], = axr.plot([], [], color="k", lw=1.5, label="Data")
         h["recon"], = axr.plot([], [], lw=1.5)
         axr.set_yticks([])
-        axr.set_xlabel("Time (s)", fontsize=14)
+        axr.set_xlabel("Time from arrival (s)", fontsize=14)
+        axr.xaxis.set_major_locator(MaxNLocator(6))
 
         for axk in ax.values():
             axk.tick_params(axis="both", labelsize=12)
@@ -475,6 +514,7 @@ class PLDPicker:
             h[f"{key}_chosen"].set_offsets([[p.duration, 1 - a.vr / 100]])
             h[f"{key}_chosen"].set_label(f"Chosen duration {p.duration:.2f} s")
             h[f"{key}_vline"].set_xdata([p.duration, p.duration])
+            axk.set_xlim(0, 1.03*max(float(dur[-1]), p.duration))
             axk.legend(handles=[h[f"{key}_chosen"]], prop={"size": 12}, loc="upper right")
         ax["full"].relim()
         ax["full"].autoscale_view(scalex=False)
@@ -508,15 +548,26 @@ class PLDPicker:
         axa.legend(handles=handles, prop={"size": 11}, loc="upper right")
         axa.relim()
         axa.autoscale_view(scalex=False)
+        padding = max(.03, .08*p.duration)
+        axa.set_xlim(min(p.start, 0)-padding, max(p.start+p.duration, 0)+padding)
 
         main, egf = self._display_traces(w)
-        target, reference = main.data / np.abs(np.max(main.data)) + 1.5, egf.data / np.abs(np.max(egf.data))
-        h["target"].set_data(main.times(), target)
-        h["egf"].set_data(egf.times(), reference)
+        target = main.data / max(np.max(np.abs(main.data)), np.finfo(float).tiny) + 1.5
+        reference = egf.data / max(np.max(np.abs(egf.data)), np.finfo(float).tiny)
+        t_pick = float(w.traces[0].stats.sac[pld.PHASE_SETUP[p.phase][1]])
+        def relative_times(cut, raw, shift):
+            ref = raw.stats.starttime - raw.stats.sac.b + t_pick + shift
+            return cut.times() + float(cut.stats.starttime-ref)
+        h["target"].set_data(relative_times(main, w.traces[0], 0), target)
+        h["egf"].set_data(relative_times(egf, w.traces[1], p.shift), reference)
+        ax["pair"].set_xlim(*self.display_window)
+        if h["extraction_span"] is not None:
+            h["extraction_span"].remove()
+        h["extraction_span"] = ax["pair"].axvspan(*pld.window_bounds(p), color=color, alpha=.10)
         ax["pair"].set_ylim(min(reference.min(), target.min()) - 0.2, target.max() + 0.8)   # room for the legend
 
         axr = ax["recon"]
-        tw = np.arange(len(w.y)) * w.dt
+        tw = w.t if w.t is not None else np.arange(len(w.y))*w.dt + pld.window_bounds(p)[0]
         recon = np.convolve(w.x, a.f, "same")
         h["data"].set_data(tw, w.y)
         h["recon"].set_data(tw, recon)
@@ -526,10 +577,9 @@ class PLDPicker:
         leg.get_frame().set_edgecolor("none")
         lo, hi = min(w.y.min(), recon.min()), max(w.y.max(), recon.max())
         axr.set_ylim(lo - 0.05 * (hi - lo), hi + 0.35 * (hi - lo))       # room for the legend
-        axr.set_xlim(0, len(w.y) * w.dt)
-        axr.set_xticks(np.arange(0, len(w.y) * w.dt + 0.01, 0.5))
+        axr.set_xlim(float(tw[0]), float(tw[-1]))
         name = "SmS" if p.phase == "SmS" else f"Direct {p.phase}"
-        axr.set_title(f"{name} reconstruction", fontsize=16)
+        axr.set_title(f"{name} reconstruction ({tw[0]:g} to {tw[-1]:g} s)", fontsize=14)
 
         verdict = "passes" if a.vr >= VR_THRESHOLD else "fails"
         h["title"].set_text(f"{e.network}.{sta} ({e.channel}{pld.PHASE_SETUP[p.phase][0]}), {p.phase} phase, "
@@ -597,6 +647,14 @@ class PLDPicker:
             "freqmax": W.FloatText(description="High (Hz)", step=1.0, **num),
             "iter_max": W.IntText(description="Iterations", step=10, **num),
             "interpolate": W.Checkbox(description="Resample to 500 Hz", indent=False),
+            "window_start": W.FloatText(description="Cut start (s)", step=.1, **num),
+            "window_end": W.FloatText(description="Cut end (s)", step=.1, **num),
+            "filter_mode": W.Dropdown(options=[("Auto (legacy)", "auto"), ("Bandpass", "bandpass"),
+                                                ("High-pass", "highpass")],
+                                      description="Filter", layout=W.Layout(width="220px")),
+            "display_start": W.FloatText(description="Plot start (s)", step=.5, **num),
+            "display_end": W.FloatText(description="Plot end (s)", step=.5, **num),
+            "scan_max": W.FloatText(description="Scan max (s)", step=.1, **num),
             "zoom": W.FloatRangeSlider(min=0.0, max=ZOOM_MAX, step=0.01, description="Misfit zoom",
                                        continuous_update=True, readout_format=".2f",
                                        layout=W.Layout(width="420px"),
@@ -619,6 +677,10 @@ class PLDPicker:
         w["accept"].on_click(lambda _: self._on_change(self._accept_and_advance))
         w["reject"].on_click(lambda _: self._on_change(self._reject_and_advance))
         w["save"].on_click(lambda _: self._on_change(self._save_table))
+        for name in ("display_start", "display_end"):
+            w[name].observe(lambda ch: self._on_change(lambda: self.set_display_window(
+                w["display_start"].value, w["display_end"].value)), names="value")
+        w["scan_max"].observe(lambda ch: self._on_change(lambda: self.set_scan_max(ch["new"])), names="value")
         table_box = W.Box([w["progress"]], layout=W.Layout(max_height="260px", overflow="auto",
                                                            border="1px solid #ccc"))
         self._ui = W.VBox([
@@ -626,6 +688,8 @@ class PLDPicker:
             W.HBox([w["start"], w["duration"]]),
             W.HBox([w["shift"], w["zoom"]]),
             W.HBox([w["freqmin"], w["freqmax"], w["iter_max"], w["interpolate"]]),
+            W.HBox([w["filter_mode"], w["window_start"], w["window_end"]]),
+            W.HBox([w["display_start"], w["display_end"], w["scan_max"]]),
             W.HBox([w["accept"], w["reject"], w["save"], w["badge"]]),
             w["message"], w["figure"], table_box,
         ])
@@ -686,9 +750,16 @@ class PLDPicker:
             w["channel"].value = p.channel
             for name in PARAMS:
                 value = getattr(p, name)
+                if value is None and name in ("window_start", "window_end"):
+                    value = pld.window_bounds(p)[0 if name == "window_start" else 1]
                 if name in SLIDERS:            # widen a slider for a saved value outside its range
                     w[name].min, w[name].max = min(w[name].min, value), max(w[name].max, value)
                 w[name].value = value
+            w["display_start"].value, w["display_end"].value = self.display_window
+            w["scan_max"].value = .4 if self.duration_range is None else self.duration_range[1]
+            if self.duration_range is not None:
+                w["duration"].max = max(w["duration"].max, self.duration_range[1], p.duration)
+            w["freqmax"].disabled = p.filter_mode == "highpass"
         finally:
             self._syncing = False
         w["progress"].value = self._progress_html()
