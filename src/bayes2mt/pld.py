@@ -132,6 +132,54 @@ def default_durations(start, dt):
     return ends - start
 
 
+def suggest_settings(mw, dt, phase="P"):
+    """Starting values for the picker, scaled to the event size and sampling.
+
+    The values of the example event (Mw 3.4, 100 samples/s: support from
+    -0.02 s, 0.10 s long, scanned up to 0.40 s) are scaled by the expected
+    change of rupture duration, ``s = 10**((mw - 3.4) / 2)`` (constant stress
+    drop), and rounded to whole samples:
+
+    - support: start ``-0.02 s * max(1, s)``, duration ``0.10 s * s``;
+    - support scan: from ``0.02 s * s`` to ``max(0.40 s * s, 0.20 s)``, in at most
+      150 steps;
+    - sliders: start ``(-0.2, 0.1) s * max(1, s)``, EGF shift
+      ``+-0.1 s * max(1, s)``, duration over the scan;
+    - high-pass at ``1 / s`` Hz, between 0.2 and 1 Hz (no low-pass);
+    - cut window: from ``-0.5 s * sqrt(max(1, s))``, long enough for the
+      longest scanned support (the lag axis covers about half of it), and at
+      least 1.0 s (P) or 1.5 s (S, SmS) times ``sqrt(max(1, s))``.
+
+    Every value can be changed in the picker.  Returns a dict with the
+    ``PLDPicker`` arguments ``defaults``, ``slider_ranges``,
+    ``duration_range``, ``duration_step`` and ``display_window``.
+    """
+    if phase not in PHASE_SETUP:
+        raise ValueError(f"phase must be one of {list(PHASE_SETUP)}")
+    dt = float(dt)
+    s = 10 ** ((float(mw) - 3.4) / 2)
+    big = max(1.0, s)
+
+    def samples(value, minimum=1):
+        return round(max(minimum, round(value / dt)) * dt, 6)
+
+    start = -samples(0.02 * big)
+    duration = samples(0.10 * s, 3)
+    scan_lo, scan_hi = samples(0.02 * s, 2), samples(max(0.40 * s, 0.20), 4)
+    step = round(max(1, int(np.ceil(scan_hi / 150 / dt - 1e-9))) * dt, 6)     # at most 150 steps
+    before = float(round(0.5 * np.sqrt(big), 2))
+    length = max((1.0 if phase == "P" else 1.5) * np.sqrt(big), 2 * (scan_hi + abs(start)))
+    window = (-before, float(round(-before + length, 2)))
+    return dict(
+        defaults=dict(start=start, duration=duration, shift=0.0, freqmin=float(np.clip(round(1 / s, 1), 0.2, 1.0)),
+                      freqmax=round(0.5 / dt, 6), filter_mode="highpass", iter_max=100, interpolate=False,
+                      window_start=window[0], window_end=window[1]),
+        slider_ranges=dict(start=(-samples(0.2 * big), samples(0.1 * big)), duration=(scan_lo, scan_hi),
+                           shift=(-samples(0.1 * big), samples(0.1 * big))),
+        duration_range=(scan_lo, scan_hi), duration_step=step,
+        display_window=(float(round(-2 * before, 2)), float(round(window[1] + 0.5 * length, 2))))
+
+
 # -------------------------------------------------------------- tau_c
 def characteristic_duration(t, f):
     """tau_c = 2 sqrt(second central moment) of an ASTF [s].
