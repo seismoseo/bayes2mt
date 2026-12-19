@@ -99,6 +99,7 @@ Or with pip, in your own environment (Python 3.10--3.12, with a C++ compiler):
 \begin{lstlisting}[language=bash]
 pip install -e ".[all]" jupyterlab
 \end{lstlisting}
+\small
 \begin{itemize}
   \item The picker needs \textbf{ipywidgets 8} for JupyterLab 4, Notebook 7 and VS Code (installed by
         \code{environment.yml}); the classic Notebook 6 needs ipywidgets 7.
@@ -132,8 +133,7 @@ jupyter lab examples/          # then Run -> Run All Cells, notebook by notebook
 \end{frame}
 
 \begin{frame}[fragile]{Quick start: the example without notebooks}
-\vspace{-0.4em}
-\begin{lstlisting}[language=Python]
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\fontsize{6.6}{7.5}\selectfont]
 import json
 from bayes2mt import pld, geometry, bayesian, moments, stressdrop
 from bayes2mt.config import moment_from_mw
@@ -165,6 +165,7 @@ my_event/
 |-- Main/           20200503130714.KG.BGD.HHZ.sac  20200503130714.KG.BGD.HHT.sac ...
 `-- EGF/            20200428035201.KG.BGD.HHZ.sac  20200428035201.KG.BGD.HHT.sac ...
 \end{lstlisting}
+\small
 \begin{itemize}
   \item \code{Z} records for P, \code{T} (transverse) records for S and SmS.
   \item Each file's SAC reference time is the origin time of its own event.
@@ -199,15 +200,11 @@ prepare.check_folder("my_event")     # one row per record; "problem" should be e
 \end{frame}
 
 \begin{frame}[fragile]{Step 2. The picker}
-\vspace{-0.6em}
 \begin{lstlisting}[language=Python]
 from bayes2mt.interactive import EventPicker
 EventPicker("my_event", "my_event_astf")        # in a Jupyter notebook cell
 \end{lstlisting}
-\vspace{-0.6em}
-\begin{center}
-\includegraphics[width=0.92\textwidth,height=0.74\textheight,keepaspectratio]{picker.png}
-\end{center}
+\makebox[\linewidth]{\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{picker.png}}\par
 \end{frame}
 
 \begin{frame}{What the picker shows}
@@ -215,7 +212,7 @@ EventPicker("my_event", "my_event_astf")        # in a Jupyter notebook cell
 \begin{column}{0.5\textwidth}
 \small
 \textbf{Controls}
-\begin{itemize}
+\begin{itemize}\setlength{\itemsep}{0pt}
   \item \textbf{Phase} (P, S, SmS) and \textbf{EGF}.
   \item \textbf{Station}, \textbf{Previous}, \textbf{Next}: by azimuth.
   \item \textbf{Support start}, \textbf{Duration}: where the ASTF may be non-zero.
@@ -229,7 +226,7 @@ Sliders move by one sample; arrow keys work.
 \begin{column}{0.5\textwidth}
 \small
 \textbf{Figure}
-\begin{itemize}
+\begin{itemize}\setlength{\itemsep}{0pt}
   \item \textbf{Top}: misfit (1 $-$ VR/100) against the support duration, full and zoomed.
   \item \textbf{Bottom left}: the ASTF on the lag axis, with its support (red band), centroid (dot) and
         $\tau_c$ (red bar). Lag 0: the two records aligned on their origin times.
@@ -289,7 +286,7 @@ table = pld.duration_table(astfs, picks, "my_event", evla, evlo, evdp)
 \begin{frame}{One station, two phases}
 \begin{columns}[c]
 \begin{column}{0.42\textwidth}
-\includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{astf_retrieval.png}
+\includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{astf_retrieval.png}
 \end{column}
 \begin{column}{0.56\textwidth}
 \small
@@ -309,7 +306,7 @@ SmS: support 0.00 to $+0.09$\,s, VR 91.8\,\%, $\tau_c$ 0.051\,s.
 \begin{frame}{All stations: the ASTFs by azimuth}
 \begin{columns}[c]
 \begin{column}{0.58\textwidth}
-\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{astfs_by_azimuth.png}
+\includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{astfs_by_azimuth.png}
 \end{column}
 \begin{column}{0.4\textwidth}
 \small
@@ -329,7 +326,6 @@ Each ASTF has unit area: a shorter one is taller.
 \begin{frame}{Larger events, and records in acceleration}
 Starting values come from \code{pld.suggest\_settings(mw, dt, phase)}: the example's values scaled by the
 change of rupture duration, $10^{(M_w-3.4)/2}$, rounded to whole samples. At 100 samples/s:
-\medskip
 
 \small
 \begin{tabular}{@{}cccccc@{}}
@@ -342,10 +338,9 @@ M$_\mathrm{w}$ & Support start & Duration & Scanned & Cut window, P (S) & High-p
 5.5 & $-0.22$\,s & 1.12\,s & 0.22--4.49\,s & $-1.67$ to 7.75\,s & 0.2\,Hz \\
 \bottomrule
 \end{tabular}
-\medskip
+\smallskip
 
-\normalsize
-\begin{itemize}
+\begin{itemize}\setlength{\itemsep}{1pt}
   \item The lag axis covers about $\pm$ half the cut window: a long support needs a long window. For large events
         at nearby stations, check that a long P window does not reach S.
   \item Instrument code \code{N} or \code{G} (e.g.\ \code{HG}) is taken as acceleration and integrated to velocity,
@@ -394,7 +389,9 @@ Priors & \code{bayesian.Priors()} & $\tau_c$ from 10\,ms to 0.8\,s \\
 Data noise & \code{bayesian.Noise()}: uniform, 0--0.05\,s & sampled too (hierarchical) \\
 \bottomrule
 \end{tabular}
-\small
+\smallskip
+
+\footnotesize
 \begin{itemize}
   \item Check \textbf{R-hat $<$ 1.01} and effective sample sizes in the thousands. Example: R-hat 1.0013, smallest
         ESS 11,285, in 3.1\,min with 8 processes.
@@ -404,10 +401,8 @@ Data noise & \code{bayesian.Noise()}: uniform, 0--0.05\,s & sampled too (hierarc
 \end{frame}
 
 \begin{frame}{The result}
-\begin{center}
-\includegraphics[width=0.94\textwidth,height=0.7\textheight,keepaspectratio]{sdm_summary.png}
-\end{center}
-\vspace{-0.6em}
+\makebox[\linewidth]{\includegraphics[width=0.94\textwidth,height=0.62\textheight,keepaspectratio]{sdm_summary.png}}\par
+\smallskip
 \scriptsize
 (a) Target (beach ball; thick red arc: the fault plane) relative to its EGF (red circle). (b) The best-fit
 solution (black ellipse, blue arrow) over 500 posterior samples, on the fault: along strike horizontally, down
@@ -417,7 +412,7 @@ dip vertically. (c, d) Observed and predicted durations against azimuth: S and S
 \begin{frame}{What the posterior says}
 \begin{columns}[c]
 \begin{column}{0.48\textwidth}
-\small
+\footnotesize
 \begin{tabular}{@{}lll@{}}
 \toprule
 Parameter & Medoid & 95\,\% HDI \\
@@ -431,7 +426,7 @@ $D$ & 0.65 & 0.55--0.75 \\
 $\Delta\sigma$ & 51.6\,MPa & 11.8--962\,MPa \\
 \bottomrule
 \end{tabular}
-\medskip
+\smallskip
 
 \begin{itemize}
   \item The centroid moved mostly down-dip (270$^\circ$ = straight down-dip).
@@ -441,7 +436,7 @@ $\Delta\sigma$ & 51.6\,MPa & 11.8--962\,MPa \\
 \end{itemize}
 \end{column}
 \begin{column}{0.5\textwidth}
-\includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{corner.png}
+\includegraphics[width=\textwidth,height=0.76\textheight,keepaspectratio]{corner.png}
 \end{column}
 \end{columns}
 \end{frame}
