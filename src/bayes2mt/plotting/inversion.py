@@ -134,6 +134,26 @@ def plot_relative_location(ax, offset, mechanism, extent=None, guide_length=None
     ax.grid(True, alpha=0.5, linestyle="--")
 
 
+ARROW_WIDTH = 0.04   # arrow shaft width as a fraction of its ellipse's Lc (head 3x as wide, 1.5x the head width long)
+
+
+def _directivity_arrow(ax, lc, dir_ratio, rake, **kw):
+    """Centroid-directivity arrow of one model, centred on the centroid and
+    pointing along theta^v0 (``rake``, deg).  Its full length, head included,
+    is |v0| tau_c = dir_ratio x Lc; its width scales with the ellipse's Lc, so
+    the arrow keeps its proportions from 20 m to 2 km sources.  The head is at
+    most half the arrow's length."""
+    length = lc * dir_ratio
+    if not length > 0:
+        return
+    rk = np.deg2rad(rake)
+    width = ARROW_WIDTH * lc
+    head_width = 3.0 * width
+    head_length = min(1.5 * head_width, 0.5 * length)
+    ax.arrow(-length / 2 * np.cos(rk), -length / 2 * np.sin(rk), length * np.cos(rk), length * np.sin(rk),
+             width=width, head_width=head_width, head_length=head_length, length_includes_head=True, **kw)
+
+
 def plot_ellipses(ax, best, samples, indices, extent=None):
     """Panel (b): posterior samples ``indices`` (gray ellipses, light-blue
     arrows) and the best-fitting model (black ellipse, blue arrow).
@@ -144,7 +164,8 @@ def plot_ellipses(ax, best, samples, indices, extent=None):
 
     ``best`` and ``samples`` are outputs of ``moments.physical``.  Ellipse
     semi-axes are Lc and Wc rotated by theta^Lc; arrows are centred on the
-    centroid, point along theta^v0 and are |v0| tau_c long.  The y axis
+    centroid, point along theta^v0, are |v0| tau_c long (head included) and
+    are as wide as ``ARROW_WIDTH`` x their own ellipse's Lc.  The y axis
     points up-dip, so tick labels are negated to read 'along dip' downward.
     ``extent`` [m] is the half-width of the panel (default: 1.15 x the larger
     of the reference Lc and the 97.5th percentile of the drawn samples' Lc,
@@ -154,22 +175,17 @@ def plot_ellipses(ax, best, samples, indices, extent=None):
         lc = max(best["Lc"], np.percentile(np.asarray(samples["Lc"])[indices], 97.5))
         extent = _nice(1.15 * lc, 100.0)
     for i in indices:
-        lc, wc, rk = samples["Lc"][i], samples["Wc"][i], np.deg2rad(samples["rake"][i])
-        half = lc / 2 * samples["dir_ratio"][i]
+        lc, wc = samples["Lc"][i], samples["Wc"][i]
         ax.add_patch(patches.Ellipse((0, 0), 2 * lc, 2 * wc, angle=samples["angle"][i], ec="k",
                                      linewidth=0.1, fill=False, zorder=2, alpha=0.2,
                                      rasterized=True))
         if samples["v0"][i] > 0:
-            ax.arrow(-half * np.cos(rk), -half * np.sin(rk), 2 * half * np.cos(rk),
-                     2 * half * np.sin(rk), width=10, color=ENSEMBLE_COLOR, zorder=10, alpha=0.05,
-                     rasterized=True)
-    rk = np.deg2rad(best["rake"])
-    half = best["Lc"] / 2 * best["dir_ratio"]
+            _directivity_arrow(ax, lc, samples["dir_ratio"][i], samples["rake"][i],
+                               color=ENSEMBLE_COLOR, zorder=10, alpha=0.05, rasterized=True)
     ax.add_patch(patches.Ellipse((0, 0), 2 * best["Lc"], 2 * best["Wc"], angle=best["angle"],
                                  linewidth=4, edgecolor="k", fill=False, zorder=20))
     if best["v0"] > 0:
-        ax.arrow(-half * np.cos(rk), -half * np.sin(rk), 2 * half * np.cos(rk),
-                 2 * half * np.sin(rk), width=10, color="b", zorder=20)
+        _directivity_arrow(ax, best["Lc"], best["dir_ratio"], best["rake"], color="b", zorder=20)
     ticks = _ellipse_ticks(extent)
     ticks = ticks.astype(int) if np.allclose(ticks, np.round(ticks)) else ticks
     ax.set(xlim=(-extent, extent), ylim=(-extent, extent), aspect="equal",
