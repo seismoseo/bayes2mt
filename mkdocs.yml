@@ -1,0 +1,103 @@
+site_name: bayes2mt
+site_description: Rupture length, width, directivity and stress drop of small earthquakes from second-degree moments of EGF-derived apparent source time functions.
+site_url: https://bayes2mt.readthedocs.io/
+repo_url: https://github.com/seismoseo/bayes2mt
+repo_name: seismoseo/bayes2mt
+edit_uri: edit/main/docs/
+copyright: bayes2mt v0.2.0 &middot; Made by Min-Seong Seo / SGTL, SNU
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep purple
+      accent: deep purple
+      toggle: {icon: material/weather-night, name: Switch to dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep purple
+      accent: deep purple
+      toggle: {icon: material/weather-sunny, name: Switch to light mode}
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+  icon:
+    repo: fontawesome/brands/github
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - footnotes
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight: {anchor_linenums: true}
+  - pymdownx.tabbed: {alternate_style: true}
+  - pymdownx.arithmatex: {generic: true}
+  - toc: {permalink: true}
+  # Render Material icon shortcodes (`:material-…:`) as SVG icons instead of literal text.
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: numpy
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+            members_order: source
+            filters: ["!^_"]
+            heading_level: 2
+            show_signature_annotations: false
+            separate_signature: true
+            docstring_section_style: list
+
+exclude_docs: |
+  make_figures.py
+  tutorial/*.tex
+  tutorial/figures/
+  dev/
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Quickstart: quickstart.md
+      - Installation: install.md
+  - User guide:
+      - Preparing the waveforms: waveforms.md
+      - Picking the ASTFs: picking.md
+      - From durations to rupture: inversion.md
+      - Files and conventions: formats.md
+      - Upgrading from 0.1: upgrading.md
+  - Example:
+      - Haenam 2020, Mw 3.4: examples/haenam2020.md
+  - Reference:
+      - Python API: api.md
+      - Troubleshooting: troubleshooting.md
+      - Citation and references: references.md
+
+validation:
+  nav: {omitted_files: warn, not_found: warn}
+  links: {not_found: warn, anchors: warn}

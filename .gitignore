@@ -10,3 +10,5 @@ docs/dev/
 # outputs of the example notebooks
 examples/picker_output/
 examples/tauc_table.csv
+# documentation build
+site/

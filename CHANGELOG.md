@@ -4,7 +4,7 @@
 
 ### Please read: picks tables of 0.1 need a one-time conversion
 
-- **ASTF lag axis.** The lag axis of every ASTF was labelled one sample early: a target that is its EGF delayed by
+- **ASTF lag axis.** The lag axis of every ASTF was labeled one sample early: a target that is its EGF delayed by
   k samples gave a spike at k − 1 samples. Lag 0 now means that target and EGF are aligned on their origin times,
   so ASTF onsets (`t1`) are the true differential travel times. The deconvolution itself was right: ASTF shapes,
   VR, τc and the inversion results do not change; onsets, ASTF time axes and the support `start` move one sample
@@ -30,17 +30,22 @@
   `astf_window` for long ASTFs.
 - `pld.Pick` takes `window_start`, `window_end` (the window that is deconvolved, in seconds from the arrival) and
   `filter_mode` (`highpass`, `bandpass` or `auto`); they are saved in `picks.csv`.
-- README figures from the example event (`docs/images`, made by `docs/make_figures.py`).
+- Documentation site (MkDocs, for Read the Docs: `mkdocs.yml`, `docs/`) with a user guide, the example, the API
+  reference and troubleshooting; a PDF tutorial (`docs/tutorial/`). README, documentation and tutorial figures come
+  from the executed example notebooks (`docs/make_figures.py`).
+- Error messages about the cut window name the station, the phase and the numbers, in the picker's terms.
 
 ### Fixed
 
 - Supports of several seconds (large events) are kept inside the lag axis of the window, and τc pads an ASTF that
   reaches an end of its axis.
-- `relloc` (rule `"minimum"`): the fine search box is re-centred until its best point is inside it; before, a best
+- `relloc` (rule `"minimum"`): the fine search box is re-centered until its best point is inside it; before, a best
   point on the box edge could stop the search one box early. In the example the target moves from 104.9° to 106.2°
   from vertical down (onset misfit 5.023 to 5.021 ms); azimuth (102°) and distance (67 m) are unchanged.
 - Summary figure: the directivity arrow ends at v0·τc; before, a fixed head was drawn beyond it.
 - The azimuth plot's time ticks follow the time span (long ASTFs).
+- Picker in JupyterLab: after a station change the browser sends the slider values back with rounding noise (-0.010000000000000009 for -0.01). Each echo ran a second redraw, which cleared the "Accepted …" or "Rejected …" message and fixed the misfit zoom. Such echoes are now ignored, and slider minimums lie a whole number of samples below the value, so the browser cannot round a pick to a neighboring sample.
+- Compiled TauP models are cached under the file name and a hash of its content (two velocity files with the same name could load each other's model), in the system's temporary folder when `~/.cache` cannot be written, and are renamed into place only when complete, so parallel workers never read a half-written file.
 - Example 03 runs at most 8 chains at a time (the result does not depend on it).
 
 ## 0.1.3

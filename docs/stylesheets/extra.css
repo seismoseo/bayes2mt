@@ -1,0 +1,2 @@
+/* keep file and function names in table cells on one line */
+.md-typeset td code { white-space: nowrap; }

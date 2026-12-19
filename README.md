@@ -25,6 +25,9 @@ waveforms ──EventPicker──▶ ASTFs ──▶ durations τc ──inversi
 - `deterministic`: semidefinite-program inversion (McGuire, 2004; [CVXPY](https://www.cvxpy.org))
 - `moments`, `stressdrop`, `relloc`, `plotting`: rupture parameters, uncertainties and figures
 
+**Documentation:** [bayes2mt.readthedocs.io](https://bayes2mt.readthedocs.io), and a
+[PDF tutorial](docs/tutorial/bayes2mt_tutorial.pdf) that walks through the example event slide by slide.
+
 ## Installation
 
 ```bash
@@ -58,27 +61,34 @@ import json
 from bayes2mt import pld, geometry, bayesian, moments, stressdrop
 from bayes2mt.config import moment_from_mw
 
-DATA = "examples/data/event016"                 # Main/ and EGF/ SAC files, picks.csv, event.json
-ev = json.load(open(f"{DATA}/event.json"))
+DATA = "examples/data/event016"      # Main/, EGF/, picks.csv, event.json
+with open(f"{DATA}/event.json") as f:
+    ev = json.load(f)
 
 # 1. ASTFs by deconvolution, then the duration table (tau_c per station and phase)
 picks = pld.read_picks(f"{DATA}/picks.csv")
 astfs = pld.retrieve_from_picks(picks, DATA)
-table = pld.duration_table(astfs, picks, DATA, ev["latitude"], ev["longitude"], ev["depth_km"])
+table = pld.duration_table(astfs, picks, DATA,
+                           ev["latitude"], ev["longitude"], ev["depth_km"])
 
 # 2. Hierarchical Bayesian inversion (20 chains x 10^6 iterations)
-G = geometry.slowness_matrix(table, ev["strike"], ev["dip"], ev["vp_km_s"], ev["vs_km_s"])
+G = geometry.slowness_matrix(table, ev["strike"], ev["dip"],
+                             ev["vp_km_s"], ev["vs_km_s"])
 ensemble, per_chain = bayesian.run(bayesian.build(G, table["tauc"]))
 
 # 3. Rupture parameters: representative (medoid) model and 95 % HDI
 m2 = moments.cholesky_to_m2(ensemble.x)
 best = moments.physical(m2[moments.medoid_index(m2)])
 low, high = moments.hdi(moments.physical(m2)["Lc"])
-sd = stressdrop.stress_drop(moment_from_mw(ev["mw"]), best["Lc"], best["Wc"], ev["rake"], best["angle"])
-print(f"Lc {best['Lc']:.0f} m (95 % HDI {low:.0f}-{high:.0f} m), stress drop {sd:.1f} MPa")
+sd = stressdrop.stress_drop(moment_from_mw(ev["mw"]), best["Lc"], best["Wc"],
+                            ev["rake"], best["angle"])
+print(f"Lc {best['Lc']:.0f} m (95 % HDI {low:.0f}-{high:.0f} m), "
+      f"stress drop {sd:.1f} MPa")
 ```
 
-Step 2 takes about 2 min on 20 cores. The run is repeatable because the seed is fixed.
+It prints `Lc 205 m (95 % HDI 186-229 m), stress drop 51.6 MPa`. Step 2 takes about 3 minutes with 8
+processes (`n_jobs=8`; by default one process per chain). Every chain has its own fixed seed, so the numbers
+are the same on every run, whatever `n_jobs`.
 
 ## Your own event
 
@@ -88,13 +98,13 @@ Step 2 takes about 2 min on 20 cores. The run is repeatable because the seed is 
 from obspy import read, read_inventory
 from bayes2mt import prepare
 
-target, egf = read("target/*.mseed"), read("egf/*.mseed")     # three components per station
+target, egf = read("target/*.mseed"), read("egf/*.mseed")   # 3 components per station
 report = prepare.write_pair_folder(
     "my_event", target, egf,
     target_origin="2020-05-03T13:07:14.86", egf_origin="2020-04-28T03:52:02.21",
-    hypocenter=(34.6628, 126.4013, 20.58),                    # target: latitude, longitude, depth (km)
+    hypocenter=(34.6628, 126.4013, 20.58),      # target: latitude, longitude, depth (km)
     stations=read_inventory("stations.xml"), mw=3.4)
-prepare.check_folder("my_event")          # one row per record; the "problem" column should be empty
+prepare.check_folder("my_event")   # one row per record; "problem" should be empty
 ```
 
 This writes the vertical and transverse records of both events in the layout below, and `event.json`. Arrival

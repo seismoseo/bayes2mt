@@ -1,0 +1,5 @@
+# Documentation site (MkDocs Material) — used by Read the Docs and local `mkdocs serve`.
+# The API page is read from the docstrings without importing bayes2mt, so its dependencies are not needed.
+mkdocs-material>=9.5,<10
+mkdocstrings[python]>=0.26
+black  # wraps long signatures on the API page
