@@ -114,6 +114,15 @@ def tradeoff_curve(y, x, dt, start, durations, iter_max=100):
     return durations, 1 - vr / 100
 
 
+def lag_axis_limits(n, dt):
+    """First and last lag [s] of the ASTF time axis that :func:`pl_deconv` returns
+    for windows of ``n`` samples padded with ``n`` zeros (``pad_n = len(x)``):
+    the support of an ASTF must lie between them."""
+    t_F = (np.arange(2 * n) - n) * dt
+    t = t_F[n // 2:-n // 2] if n > 1 else t_F         # the same trim as pl_deconv (one more at the end for odd n)
+    return float(t[0]), float(t[-1])
+
+
 def default_durations(start, dt):
     """Default scan: ends from start+0.02 to start+0.40 s."""
     ends = np.arange(start + 0.02, start + 0.41, dt)
@@ -122,8 +131,12 @@ def default_durations(start, dt):
 
 # -------------------------------------------------------------- tau_c
 def characteristic_duration(t, f):
-    """tau_c = 2 sqrt(second central moment) of an ASTF [s]."""
-    f = np.asarray(f, float)
+    """tau_c = 2 sqrt(second central moment) of an ASTF [s].
+
+    The moments run from the sample before the first non-zero sample to the one
+    after the last; an ASTF that reaches either end of its time axis (a long
+    support) is padded with one zero sample there, which leaves tau_c unchanged."""
+    f = np.r_[0.0, np.asarray(f, float), 0.0]
     dt = float(t[1] - t[0])
     nz = np.flatnonzero(f)
     if len(nz) == 0:

@@ -128,11 +128,17 @@ class PLDPicker:
     evla, evlo, evdp : hypocenter (deg, deg, km), needed for the duration
                    table (azimuth from the hypocenter, take-off angles)
     defaults     : overrides of :data:`DEFAULT_PICK`
+    slider_ranges: overrides of :data:`SLIDERS` (``start``, ``duration``,
+                   ``shift``: (min, max) [s]), e.g. for events larger than M3;
+                   start and duration are further kept inside the window's
+                   lag axis (:func:`pld.lag_axis_limits`)
+    astf_window  : (from, to) [s] of the ASTF panel; ``None`` follows the
+                   support (the panel ends just after it)
     """
 
     def __init__(self, waveform_dir, phase, picks=None, output_dir=None, stations=None,
                  evla=None, evlo=None, evdp=None, defaults=None, display_window=None,
-                 duration_range=None, duration_step=None):
+                 duration_range=None, duration_step=None, slider_ranges=None, astf_window=None):
         if phase not in pld.PHASE_SETUP:
             raise ValueError(f"phase must be one of {list(pld.PHASE_SETUP)}")
         self.waveform_dir, self.phase = Path(waveform_dir), phase
@@ -141,6 +147,13 @@ class PLDPicker:
         self.display_window = tuple(display_window or (-pld.WINDOW_BEFORE, DISPLAY_AFTER))
         self.duration_range = None if duration_range is None else tuple(duration_range)
         self.duration_step = duration_step
+        self.sliders = {**SLIDERS, **{k: tuple(v) for k, v in (slider_ranges or {}).items()}}
+        if set(self.sliders) != set(SLIDERS) or any(not lo < hi for lo, hi in self.sliders.values()):
+            raise ValueError(f"slider_ranges: (min, max) with min < max for {sorted(SLIDERS)}")
+        self.astf_window = None
+        if astf_window is not None:
+            self.set_astf_window(*astf_window, refresh=False)
+        self._notice = ""
         if len(self.display_window) != 2 or self.display_window[0] >= self.display_window[1]:
             raise ValueError("display_window must be (start, end) with start < end")
         if self.duration_range is not None and not 0 < self.duration_range[0] < self.duration_range[1]:
@@ -248,6 +261,25 @@ class PLDPicker:
         return _cached(self._astfs, _window_key(p) + (p.start, p.iter_max, p.duration),
                        lambda: pld.retrieve_astf(w, pick=p))
 
+    def support_limits(self, station=None):
+        """First and last lag [s] of the ASTF axis of the station's current
+        window: the support (start, start + duration) must lie between them."""
+        w = self.windows(station)
+        return pld.lag_axis_limits(len(w.x), w.dt)
+
+    def _fit_support(self, p):
+        """The pick with its support moved inside the lag axis, and a note when
+        it had to be (a support beyond the axis cannot be represented)."""
+        lo, hi = self.support_limits(p.station)
+        dt = self.windows(p.station).dt
+        start = float(np.clip(p.start, lo, hi - dt))
+        duration = float(min(max(p.duration, dt), hi - start))
+        if np.isclose(start, p.start) and np.isclose(duration, p.duration):
+            return p, ""
+        note = (f"Support limited to this window's lag axis ({lo:.2f} to {hi:.2f} s): start {start:.2f} s, "
+                f"duration {duration:.2f} s. Lengthen Cut end (and Cut start) for a longer support.")
+        return replace(p, start=round(start, 6), duration=round(duration, 6)), note
+
     # ------------------------------------------------------ public actions
     @property
     def pick(self):
@@ -259,6 +291,10 @@ class PLDPicker:
         if station not in self.entries:
             raise KeyError(f"{station} has no {self.phase} target/EGF pair")
         self.current = station
+        try:                                    # a saved support beyond this window's lag axis
+            self.picks[station], self._notice = self._fit_support(self.picks[station])
+        except Exception:                       # unreadable window: the plot shows the error
+            pass
         self._refresh()
 
     def next(self):
@@ -287,7 +323,19 @@ class PLDPicker:
         changed = replace(self.pick, **cast)
         pld.window_bounds(changed)
         self.picks[self.current] = changed
+        self.picks[self.current], self._notice = self._fit_support(changed)
         self._refresh()
+
+    def set_astf_window(self, start=None, end=None, refresh=True):
+        """Time range [s] of the ASTF panel; ``None`` (both) follows the support."""
+        if start is None and end is None:
+            self.astf_window = None
+        else:
+            if not np.isfinite([start, end]).all() or start >= end:
+                raise ValueError("ASTF from must be less than ASTF to")
+            self.astf_window = (float(start), float(end))
+        if refresh:
+            self._refresh()
 
     def set_display_window(self, start, end):
         """Change plotting context without changing deconvolution samples."""
@@ -548,8 +596,7 @@ class PLDPicker:
         axa.legend(handles=handles, prop={"size": 11}, loc="upper right")
         axa.relim()
         axa.autoscale_view(scalex=False)
-        padding = max(.03, .08*p.duration)
-        axa.set_xlim(min(p.start, 0)-padding, max(p.start+p.duration, 0)+padding)
+        axa.set_xlim(*self._astf_xlim(p))
 
         main, egf = self._display_traces(w)
         target = main.data / max(np.max(np.abs(main.data)), np.finfo(float).tiny) + 1.5
@@ -586,6 +633,13 @@ class PLDPicker:
                             f"azimuth {e.azimuth:.1f}°: VR {a.vr:.1f} %, {verdict} QC "
                             f"(threshold {VR_THRESHOLD:.0f} %); status {self.status[sta]}")
 
+    def _astf_xlim(self, p):
+        """ASTF panel range: astf_window if set, else the support with a margin."""
+        if self.astf_window is not None:
+            return self.astf_window
+        padding = max(.03, .08*p.duration)
+        return min(p.start, 0)-padding, max(p.start+p.duration, 0)+padding
+
     def _render(self):
         """PNG of the live figure for the current station.  The figure is
         built (and laid out) once per station; afterwards each change only
@@ -614,6 +668,10 @@ class PLDPicker:
         """The widget (built on first use)."""
         if self._ui is None:
             self._build_ui()
+            try:                                # the first station's saved support, on its lag axis
+                self.picks[self.current], self._notice = self._fit_support(self.pick)
+            except Exception:                   # unreadable window: the plot shows the error
+                pass
             self._refresh()
         return self._ui
 
@@ -637,11 +695,11 @@ class PLDPicker:
             "next": W.Button(description="Next", icon="arrow-right", layout=W.Layout(width="110px")),
             "channel": W.Text(description="Channel", disabled=True, layout=W.Layout(width="150px"),
                               style={"description_width": "60px"}),
-            "start": W.FloatSlider(min=SLIDERS["start"][0], max=SLIDERS["start"][1], step=0.01,
+            "start": W.FloatSlider(min=self.sliders["start"][0], max=self.sliders["start"][1], step=0.01,
                                    description="Start (s)", **slider),
-            "duration": W.FloatSlider(min=SLIDERS["duration"][0], max=SLIDERS["duration"][1], step=0.01,
+            "duration": W.FloatSlider(min=self.sliders["duration"][0], max=self.sliders["duration"][1], step=0.01,
                                       description="Duration (s)", **slider),
-            "shift": W.FloatSlider(min=SLIDERS["shift"][0], max=SLIDERS["shift"][1], step=0.01,
+            "shift": W.FloatSlider(min=self.sliders["shift"][0], max=self.sliders["shift"][1], step=0.01,
                                    description="EGF shift (s)", **slider),
             "freqmin": W.FloatText(description="Low (Hz)", step=0.1, **num),
             "freqmax": W.FloatText(description="High (Hz)", step=1.0, **num),
@@ -655,6 +713,8 @@ class PLDPicker:
             "display_start": W.FloatText(description="Plot start (s)", step=.5, **num),
             "display_end": W.FloatText(description="Plot end (s)", step=.5, **num),
             "scan_max": W.FloatText(description="Scan max (s)", step=.1, **num),
+            "astf_start": W.FloatText(description="ASTF from (s)", step=.1, **num),
+            "astf_end": W.FloatText(description="ASTF to (s)", step=.1, **num),
             "zoom": W.FloatRangeSlider(min=0.0, max=ZOOM_MAX, step=0.01, description="Misfit zoom",
                                        continuous_update=True, readout_format=".2f",
                                        layout=W.Layout(width="420px"),
@@ -681,6 +741,9 @@ class PLDPicker:
             w[name].observe(lambda ch: self._on_change(lambda: self.set_display_window(
                 w["display_start"].value, w["display_end"].value)), names="value")
         w["scan_max"].observe(lambda ch: self._on_change(lambda: self.set_scan_max(ch["new"])), names="value")
+        for name in ("astf_start", "astf_end"):
+            w[name].observe(lambda ch: self._on_change(lambda: self.set_astf_window(
+                w["astf_start"].value, w["astf_end"].value)), names="value")
         table_box = W.Box([w["progress"]], layout=W.Layout(max_height="260px", overflow="auto",
                                                            border="1px solid #ccc"))
         self._ui = W.VBox([
@@ -689,7 +752,7 @@ class PLDPicker:
             W.HBox([w["shift"], w["zoom"]]),
             W.HBox([w["freqmin"], w["freqmax"], w["iter_max"], w["interpolate"]]),
             W.HBox([w["filter_mode"], w["window_start"], w["window_end"]]),
-            W.HBox([w["display_start"], w["display_end"], w["scan_max"]]),
+            W.HBox([w["display_start"], w["display_end"], w["scan_max"], w["astf_start"], w["astf_end"]]),
             W.HBox([w["accept"], w["reject"], w["save"], w["badge"]]),
             w["message"], w["figure"], table_box,
         ])
@@ -748,23 +811,48 @@ class PLDPicker:
             w["station"].options = self._station_options()
             w["station"].value = self.current
             w["channel"].value = p.channel
+            bounds = self._slider_bounds(p)
             for name in PARAMS:
                 value = getattr(p, name)
                 if value is None and name in ("window_start", "window_end"):
                     value = pld.window_bounds(p)[0 if name == "window_start" else 1]
-                if name in SLIDERS:            # widen a slider for a saved value outside its range
-                    w[name].min, w[name].max = min(w[name].min, value), max(w[name].max, value)
+                if name in bounds:             # the slider's range for this station and window
+                    lo, hi = bounds[name]
+                    w[name].max = max(hi, w[name].min + 0.01)
+                    w[name].min = min(lo, w[name].max - 0.01)
+                    w[name].max = hi
                 w[name].value = value
             w["display_start"].value, w["display_end"].value = self.display_window
             w["scan_max"].value = .4 if self.duration_range is None else self.duration_range[1]
-            if self.duration_range is not None:
-                w["duration"].max = max(w["duration"].max, self.duration_range[1], p.duration)
+            w["astf_start"].value, w["astf_end"].value = self._astf_xlim(p)
             w["freqmax"].disabled = p.filter_mode == "highpass"
         finally:
             self._syncing = False
         w["progress"].value = self._progress_html()
         if redraw:
             self._redraw()
+
+    def _slider_bounds(self, p):
+        """(min, max) of the start, duration and shift sliders for pick ``p``:
+        the instance ranges, kept inside the window's lag axis, and widened to a
+        saved value outside them."""
+        b = {k: list(v) for k, v in self.sliders.items()}
+        if self.duration_range is not None:
+            b["duration"][1] = max(b["duration"][1], self.duration_range[1])
+        try:
+            lo, hi = self.support_limits(p.station)
+            dt = self.windows(p.station).dt
+        except Exception:                       # window not readable: the plot shows the error
+            lo = hi = dt = None
+        if lo is not None:
+            b["start"] = [max(b["start"][0], lo), min(b["start"][1], hi - dt)]
+            b["duration"][1] = min(b["duration"][1], hi - p.start)
+        for k in ("start", "duration", "shift"):
+            v = getattr(p, k)
+            b[k] = [round(min(b[k][0], v), 6), round(max(b[k][1], v), 6)]
+            if b[k][1] - b[k][0] < 0.01:
+                b[k][1] = b[k][0] + 0.01
+        return {k: tuple(v) for k, v in b.items()}
 
     def _redraw(self):
         w = self._w
@@ -777,6 +865,9 @@ class PLDPicker:
             w["message"].value = f"<span style='color:#b00'>{type(err).__name__}: {err}</span>"
             return
         w["figure"].value = png
+        if self._notice:
+            w["message"].value = f"<span style='color:#9a6700'>{self._notice}</span>"
+            self._notice = ""
         self._syncing = True
         try:
             w["zoom"].value = self.zoom.get(self.current) or self.auto_zoom()
