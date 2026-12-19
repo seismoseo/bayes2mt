@@ -1,0 +1,533 @@
+% bayes2mt tutorial (Beamer, 16:9).
+% Build:  cd docs/tutorial && tectonic bayes2mt_tutorial.tex     (or: xelatex, twice)
+% Figures: ../images/ (the README figures) and figures/, all made by docs/make_figures.py
+% from the executed example notebooks.
+\documentclass[10pt,aspectratio=169]{beamer}
+
+\usetheme{metropolis}
+\usepackage{fontspec}
+\setsansfont{texgyreheros}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+  ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\setmainfont{texgyreheros}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+  ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{amsmath}
+\graphicspath{{figures/}{../images/}}
+
+\definecolor{bmpurple}{HTML}{5E35B1}
+\definecolor{bmgray}{HTML}{555555}
+\setbeamercolor{frametitle}{bg=bmpurple,fg=white}
+\setbeamercolor{title}{fg=bmpurple}
+\setbeamercolor{progress bar}{fg=bmpurple}
+\setbeamercolor{alerted text}{fg=bmpurple}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  frame=single,
+  framesep=4pt,
+  framerule=0.2pt,
+  rulecolor=\color{bmgray},
+  backgroundcolor=\color{black!3},
+  showstringspaces=false,
+  keywordstyle=\color{bmpurple}\bfseries,
+  commentstyle=\color{bmgray}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+}
+
+% Keep in step with bayes2mt.__version__.
+\newcommand{\bmversion}{0.2.0}
+\newcommand{\code}[1]{\texttt{#1}}
+\title{bayes2mt}
+\subtitle{Rupture length, width and directivity of small earthquakes from second-degree moments}
+\author{Min-Seong Seo / SGTL, SNU}
+\date{Version \bmversion\ \textbar\ December 2026}
+
+\begin{document}
+
+\maketitle
+
+% ------------------------------------------------------------------ intro
+\begin{frame}{What bayes2mt does}
+Give bayes2mt the records of an earthquake (the \textbf{target}) and of a smaller one nearby, its
+\textbf{empirical Green's function} (EGF). It then
+\begin{enumerate}
+  \item deconvolves each target record by the EGF record at the same station: what is left is the
+        \textbf{apparent source time function} (ASTF) seen at that station;
+  \item measures the duration $\tau_c$ of every ASTF; ruptures look shorter at stations they move toward;
+  \item inverts the durations for the \textbf{second-degree moments} of the rupture: its length $L_c$ and
+        width $W_c$, how fast and where its centroid moved ($v_0$), and the stress drop, each with a
+        posterior distribution.
+\end{enumerate}
+\medskip
+Step 1 is where your judgement goes in: for each station and phase you look at the deconvolution and accept or
+reject it, in a widget made for that. Steps 2 and 3 then run on their own.
+\end{frame}
+
+\begin{frame}{The workflow at a glance}
+\begin{center}
+\small
+\textbf{records of the target and the EGF} (ObsPy streams, response removed) \\[2pt]
+$\Big\downarrow$ \emph{\code{prepare.write\_pair\_folder}} \\[3pt]
+\textbf{waveform folder} \quad \code{Main/}, \code{EGF/}, \code{event.json} \\[2pt]
+$\Big\downarrow$ \emph{\code{interactive.EventPicker}}: you choose and accept, station by station \\[3pt]
+\textbf{ASTFs} and \textbf{\code{tauc\_table.csv}} (one $\tau_c$ per station and phase) \\[2pt]
+$\Big\downarrow$ \emph{\code{deterministic.compare\_nodal\_planes}}, then \emph{\code{bayesian.run}} \\[3pt]
+\textbf{posterior} of the moments \\[2pt]
+$\Big\downarrow$ \emph{\code{moments.physical}}, \emph{\code{stressdrop.stress\_drop}} \\[3pt]
+$L_c$, $W_c$, $\tau_c$, $v_0$, directivity ratio $D$, stress drop $\Delta\sigma$, with 95\,\% intervals
+\end{center}
+\end{frame}
+
+\begin{frame}[fragile]{Install}
+With conda (recommended):
+\begin{lstlisting}[language=bash]
+git clone https://github.com/seismoseo/bayes2mt.git
+cd bayes2mt
+conda env create -f environment.yml        # the environment "bayes2mt"
+conda activate bayes2mt
+python -m ipykernel install --user --name bayes2mt
+pytest -q                                  # about a minute; all should pass
+\end{lstlisting}
+Or with pip, in your own environment (Python 3.10--3.12, with a C++ compiler):
+\begin{lstlisting}[language=bash]
+pip install -e ".[all]" jupyterlab
+\end{lstlisting}
+\begin{itemize}
+  \item The picker needs \textbf{ipywidgets 8} for JupyterLab 4, Notebook 7 and VS Code (installed by
+        \code{environment.yml}); the classic Notebook 6 needs ipywidgets 7.
+  \item Figures use Helvetica if it is installed (or set \code{BAYES2MT\_FONT\_DIR}), else Arial, else DejaVu Sans.
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------ example
+\begin{frame}[fragile]{The example: Haenam 2020, M$_\mathrm{w}$ 3.4}
+The earthquake of 3 May 2020 near Haenam, South Korea (M$_\mathrm{L}$ 3.1, 20.6\,km deep), event 16 of
+Seo et al.\ (2026, JGR). EGF: an M$_\mathrm{L}$ 2.1 earthquake of 28 April 2020, 67\,m away.
+41 stations of the KS and KG networks, 7--99\,km away.
+\bigskip
+
+\small
+\begin{tabular}{@{}lL{0.52\textwidth}l@{}}
+\toprule
+Notebook (\code{examples/}) & What it does & Time \\
+\midrule
+\code{01\_pld\_picker} & checks the folder, opens the picker on P, S and SmS & seconds \\
+\code{02\_astf\_retrieval} & re-creates the 101 ASTFs, the duration table, the relative location & $\sim$15\,s \\
+\code{03\_sdm\_inversion} & fault plane, Bayesian inversion, convergence, figures & $\sim$3\,min on 8 cores \\
+\bottomrule
+\end{tabular}
+\bigskip
+
+\normalsize
+\begin{lstlisting}[language=bash]
+jupyter lab examples/          # then Run -> Run All Cells, notebook by notebook
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Quick start: the example without notebooks}
+\vspace{-0.4em}
+\begin{lstlisting}[language=Python]
+import json
+from bayes2mt import pld, geometry, bayesian, moments, stressdrop
+from bayes2mt.config import moment_from_mw
+DATA = "examples/data/event016"
+with open(f"{DATA}/event.json") as f:
+    ev = json.load(f)
+picks = pld.read_picks(f"{DATA}/picks.csv")                      # 1. ASTFs and durations
+astfs = pld.retrieve_from_picks(picks, DATA)
+table = pld.duration_table(astfs, picks, DATA, ev["latitude"], ev["longitude"], ev["depth_km"])
+G = geometry.slowness_matrix(table, ev["strike"], ev["dip"], ev["vp_km_s"], ev["vs_km_s"])
+ensemble, per_chain = bayesian.run(bayesian.build(G, table["tauc"]), n_jobs=8)   # 2. inversion
+m2 = moments.cholesky_to_m2(ensemble.x)                          # 3. rupture parameters
+best = moments.physical(m2[moments.medoid_index(m2)])
+low, high = moments.hdi(moments.physical(m2)["Lc"])
+sd = stressdrop.stress_drop(moment_from_mw(ev["mw"]), best["Lc"], best["Wc"], ev["rake"], best["angle"])
+print(f"Lc {best['Lc']:.0f} m (95 % HDI {low:.0f}-{high:.0f} m), stress drop {sd:.1f} MPa")
+\end{lstlisting}
+\small It prints \texttt{Lc 205 m (95 \% HDI 186-229 m), stress drop 51.6 MPa}. Every chain has its own fixed
+seed: the same numbers on every run, whatever \code{n\_jobs}.
+\end{frame}
+
+% ------------------------------------------------------------------ own event
+\section{Your own event}
+
+\begin{frame}[fragile]{Step 1. The waveform folder}
+\begin{lstlisting}
+my_event/
+|-- event.json      latitude, longitude, depth_km, mw of the target
+|-- Main/           20200503130714.KG.BGD.HHZ.sac  20200503130714.KG.BGD.HHT.sac ...
+`-- EGF/            20200428035201.KG.BGD.HHZ.sac  20200428035201.KG.BGD.HHT.sac ...
+\end{lstlisting}
+\begin{itemize}
+  \item \code{Z} records for P, \code{T} (transverse) records for S and SmS.
+  \item Each file's SAC reference time is the origin time of its own event.
+  \item Arrival times of the target, in seconds after its origin: header \code{a} of \code{Z} (P),
+        \code{t0} of \code{T} (S), \code{a} of \code{T} (SmS). The same times cut the EGF records, so the
+        two events are aligned on their \textbf{origin times}.
+  \item Optional in \code{event.json}: \code{velocity\_model} (a TauP \code{.nd} file for take-off angles)
+        and \code{acceleration\_channels}.
+\end{itemize}
+Several EGFs: one such folder per EGF, side by side in an event folder, with \code{event.json} beside them.
+\end{frame}
+
+\begin{frame}[fragile]{Write the folder from ObsPy streams, then check it}
+\begin{lstlisting}[language=Python]
+from obspy import read, read_inventory
+from bayes2mt import prepare
+
+target, egf = read("target/*.mseed"), read("egf/*.mseed")   # Z with N/E (or 1/2, or R/T)
+report = prepare.write_pair_folder(
+    "my_event", target, egf,
+    target_origin="2020-05-03T13:07:14.86", egf_origin="2020-04-28T03:52:02.21",
+    hypocenter=(34.6628, 126.4013, 20.58),                  # latitude, longitude, depth (km)
+    stations=read_inventory("stations.xml"), mw=3.4)
+prepare.check_folder("my_event")     # one row per record; "problem" should be empty
+\end{lstlisting}
+\begin{itemize}
+  \item Records are rotated to \code{T} when needed; reference times are set to the origins.
+  \item Arrival times: your picks if you pass \code{arrivals=} (a table of P, S, SmS times), otherwise
+        predicted with TauP. Picks are better: the windows are cut around them.
+  \item \code{report} says, station by station, what was written and what was left out, and why.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Step 2. The picker}
+\vspace{-0.6em}
+\begin{lstlisting}[language=Python]
+from bayes2mt.interactive import EventPicker
+EventPicker("my_event", "my_event_astf")        # in a Jupyter notebook cell
+\end{lstlisting}
+\vspace{-0.6em}
+\begin{center}
+\includegraphics[width=0.92\textwidth,height=0.74\textheight,keepaspectratio]{picker.png}
+\end{center}
+\end{frame}
+
+\begin{frame}{What the picker shows}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\small
+\textbf{Controls}
+\begin{itemize}
+  \item \textbf{Phase} (P, S, SmS) and \textbf{EGF}.
+  \item \textbf{Station}, \textbf{Previous}, \textbf{Next}: by azimuth.
+  \item \textbf{Support start}, \textbf{Duration}: where the ASTF may be non-zero.
+  \item \textbf{EGF shift}: normally 0.
+  \item \textbf{Accept} / \textbf{Reject}: saved at once; moves on.
+  \item \textbf{Save table}: writes \code{tauc\_table.csv}.
+  \item \textbf{More settings}: filter, the cut window, iterations, plot ranges.
+\end{itemize}
+Sliders move by one sample; arrow keys work.
+\end{column}
+\begin{column}{0.5\textwidth}
+\small
+\textbf{Figure}
+\begin{itemize}
+  \item \textbf{Top}: misfit (1 $-$ VR/100) against the support duration, full and zoomed.
+  \item \textbf{Bottom left}: the ASTF on the lag axis, with its support (red band), centroid (dot) and
+        $\tau_c$ (red bar). Lag 0: the two records aligned on their origin times.
+  \item \textbf{Bottom middle}: target (black) and EGF (blue) around the arrival; shaded: the cut window.
+  \item \textbf{Bottom right}: the target and the EGF convolved with the ASTF.
+\end{itemize}
+Only ASTFs with VR $\geq$ 70\,\% go into the duration table.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{How to choose the support}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\includegraphics[width=\textwidth]{choosing_the_support.png}
+\end{column}
+\begin{column}{0.42\textwidth}
+\small
+\begin{enumerate}
+  \item \textbf{Duration}: move it until the misfit curve stops falling; take the start of the flat part.
+        Shorter truncates the ASTF, longer lets noise in.
+  \item \textbf{Support start}: just before the ASTF rises.
+  \item \textbf{EGF shift}: 0, unless the EGF record is visibly misaligned.
+  \item \textbf{Look at the shape and the fit}, not only the VR. An ASTF that does not settle is better
+        rejected.
+\end{enumerate}
+\scriptsize
+GOCB, S wave: 0.09\,s is too short (VR 87\,\%); 0.15\,s, at the start of the flat part, gives 97\,\%;
+0.30\,s gives nearly the same ASTF, with small late wiggles.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{What the picker writes}
+\begin{lstlisting}
+my_event_astf/
+|-- picks.csv         the settings of every accepted station and phase
+|-- tauc_table.csv    written by "Save table": the input of the inversion
+|-- P/                <STA>_pld_stf.pkl  ([t, astf, vr]), station and azimuth lists
+`-- S/direct/, S/moho/
+\end{lstlisting}
+\begin{itemize}
+  \item Reopen the picker on the same output folder and the session resumes.
+  \item \code{picks.csv} re-creates every ASTF without the widget:
+\end{itemize}
+\begin{lstlisting}[language=Python]
+picks = pld.read_picks("my_event_astf/picks.csv")
+astfs = pld.retrieve_from_picks(picks, "my_event")
+table = pld.duration_table(astfs, picks, "my_event", evla, evlo, evdp)
+\end{lstlisting}
+\begin{itemize}
+  \item To start from saved settings, e.g.\ the published ones of the example:
+        \code{EventPicker(folder, out, picks="examples/data/event016/picks.csv")}.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{One station, two phases}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{astf_retrieval.png}
+\end{column}
+\begin{column}{0.56\textwidth}
+\small
+Station GOCB of the example (notebook 2).
+\begin{itemize}
+  \item[(a)] Target and EGF records with the direct-S (blue) and SmS (purple) windows.
+  \item[(b, c)] Each target window and its reconstruction, the EGF convolved with the ASTF.
+  \item[(d)] The two ASTFs with $\tau_c$ (bar) centered on the centroid (dot).
+  \item[(e)] The trade-off curves with the chosen durations (dashed).
+\end{itemize}
+S: support $-0.01$ to $+0.14$\,s, VR 97.1\,\%, $\tau_c$ 0.081\,s. \\
+SmS: support 0.00 to $+0.09$\,s, VR 91.8\,\%, $\tau_c$ 0.051\,s.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{All stations: the ASTFs by azimuth}
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{astfs_by_azimuth.png}
+\end{column}
+\begin{column}{0.4\textwidth}
+\small
+88 of the 101 ASTFs pass VR $\geq$ 70\,\%: P 34, S 39, SmS 15.
+\bigskip
+
+Aligned on origin times, the onset of an ASTF is the difference of travel times between target and EGF.
+\code{relloc.locate} finds the offset that predicts the onsets best (black bars):
+\textbf{67\,m toward azimuth 102$^\circ$}, 106$^\circ$ from vertical down, RMS misfit 5.0\,ms.
+\bigskip
+
+Each ASTF has unit area: a shorter one is taller.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Larger events, and records in acceleration}
+Starting values come from \code{pld.suggest\_settings(mw, dt, phase)}: the example's values scaled by the
+change of rupture duration, $10^{(M_w-3.4)/2}$, rounded to whole samples. At 100 samples/s:
+\medskip
+
+\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+M$_\mathrm{w}$ & Support start & Duration & Scanned & Cut window, P (S) & High-pass \\
+\midrule
+2.5 & $-0.02$\,s & 0.04\,s & 0.02--0.20\,s & $-0.5$ to 0.5\,s (1.0\,s) & 1\,Hz \\
+3.4 & $-0.02$\,s & 0.10\,s & 0.02--0.40\,s & $-0.5$ to 0.5\,s (1.0\,s) & 1\,Hz \\
+4.5 & $-0.07$\,s & 0.35\,s & 0.07--1.42\,s & $-0.94$ to 2.04\,s & 0.3\,Hz \\
+5.5 & $-0.22$\,s & 1.12\,s & 0.22--4.49\,s & $-1.67$ to 7.75\,s & 0.2\,Hz \\
+\bottomrule
+\end{tabular}
+\medskip
+
+\normalsize
+\begin{itemize}
+  \item The lag axis covers about $\pm$ half the cut window: a long support needs a long window. For large events
+        at nearby stations, check that a long P window does not reach S.
+  \item Instrument code \code{N} or \code{G} (e.g.\ \code{HG}) is taken as acceleration and integrated to velocity,
+        unless \code{event.json} lists \code{acceleration\_channels}. The choice is saved with every pick.
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------ inversion
+\section{From durations to rupture}
+
+\begin{frame}[fragile]{Step 3. The fault plane}
+For a ray leaving the source with slowness $\mathbf{s}$ on the fault, the second-degree moments predict
+(McGuire, 2004)
+\[
+\tau_c(\mathbf{s}) = 2\sqrt{\mu^{(0,2)} - 2\,\mathbf{s}\cdot\boldsymbol{\mu}^{(1,1)}
+                     + \mathbf{s}^{\mathsf T}\boldsymbol{\mu}^{(2,0)}\mathbf{s}},
+\]
+linear in the six moments. The slownesses depend on the fault plane, so first ask the data which nodal plane
+ruptured:
+\begin{lstlisting}[language=Python]
+from bayes2mt import deterministic, io
+table = io.read_tauc_table("my_event_astf/tauc_table.csv")
+sdp1, sdp2, preferred = deterministic.compare_nodal_planes(table, (12, 81), (108, 58), vp, vs)
+\end{lstlisting}
+\begin{itemize}
+  \item \code{preferred} is 1 or 2 when one plane fits better by more than 10 points of variance reduction,
+        \code{None} when the data cannot tell.
+  \item Example: 86.8\,\% on 108$^\circ$/58$^\circ$ against 53.7\,\% on 12$^\circ$/81$^\circ$.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{The Bayesian inversion}
+\begin{lstlisting}[language=Python]
+G = geometry.slowness_matrix(table, strike, dip, vp, vs)
+ensemble, per_chain = bayesian.run(bayesian.build(G, table["tauc"]), n_jobs=8)
+diag = bayesian.diagnostics(per_chain)          # R-hat and effective sample sizes
+\end{lstlisting}
+\footnotesize
+\begin{tabular}{@{}lL{0.42\textwidth}L{0.4\textwidth}@{}}
+\toprule
+Setting & Default & \\
+\midrule
+Chains & 20 & each with its own seed: the result does not depend on \code{n\_jobs} \\
+Iterations & $10^6$ per chain, burn-in 50,000, every 100th kept & 190,000 samples \\
+Priors & \code{bayesian.Priors()} & $\tau_c$ from 10\,ms to 0.8\,s \\
+Data noise & \code{bayesian.Noise()}: uniform, 0--0.05\,s & sampled too (hierarchical) \\
+\bottomrule
+\end{tabular}
+\small
+\begin{itemize}
+  \item Check \textbf{R-hat $<$ 1.01} and effective sample sizes in the thousands. Example: R-hat 1.0013, smallest
+        ESS 11,285, in 3.1\,min with 8 processes.
+  \item Above about M$_\mathrm{w}$ 4, widen the first prior bound; for any event, check that no posterior piles up
+        at a bound.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The result}
+\begin{center}
+\includegraphics[width=0.94\textwidth,height=0.7\textheight,keepaspectratio]{sdm_summary.png}
+\end{center}
+\vspace{-0.6em}
+\scriptsize
+(a) Target (beach ball; thick red arc: the fault plane) relative to its EGF (red circle). (b) The best-fit
+solution (black ellipse, blue arrow) over 500 posterior samples, on the fault: along strike horizontally, down
+dip vertically. (c, d) Observed and predicted durations against azimuth: S and SmS, then P.
+\end{frame}
+
+\begin{frame}{What the posterior says}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Parameter & Medoid & 95\,\% HDI \\
+\midrule
+$\tau_c$ & 0.0454\,s & 0.0426--0.0479\,s \\
+$L_c$ & 205\,m & 186--229\,m \\
+$W_c$ & 65\,m & 9--108\,m \\
+$v_0$ & 2950\,m/s & 2457--3481\,m/s \\
+$\theta^{v_0}$ & 250$^\circ$ & 246--255$^\circ$ \\
+$D$ & 0.65 & 0.55--0.75 \\
+$\Delta\sigma$ & 51.6\,MPa & 11.8--962\,MPa \\
+\bottomrule
+\end{tabular}
+\medskip
+
+\begin{itemize}
+  \item The centroid moved mostly down-dip (270$^\circ$ = straight down-dip).
+  \item $L_c$ and the direction are well resolved; $W_c$ is not, and $\Delta\sigma$ depends on it
+        ($r = -0.95$).
+  \item The medoid is the sample closest to all others: a model the data allow.
+\end{itemize}
+\end{column}
+\begin{column}{0.5\textwidth}
+\includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{corner.png}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------ reference
+\section{Reference}
+
+\begin{frame}[fragile]{Files and conventions}
+\small
+\textbf{\code{picks.csv}}, one row per station and phase:
+\begin{lstlisting}
+phase,network,station,channel,units,start,duration,shift,freqmin,freqmax,iter_max,interpolate,window_start,window_end,filter_mode
+\end{lstlisting}
+\textbf{\code{tauc\_table.csv}}, the input of the inversion:
+\begin{lstlisting}
+code,latitude,longitude,azimuth,vr,tauc,phase,Used,t1,toa
+\end{lstlisting}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Lag axis of an ASTF & s; 0 = target and EGF aligned on their origin times \\
+\code{t1} & onset of the ASTF: the difference of travel times (s) \\
+\code{Lc}, \code{Wc}, \code{v0} & m, m, m/s \\
+\code{rake} ($\theta^{v_0}$), \code{angle} ($\theta^{L_c}$) & degrees on the fault, counter-clockwise from strike, up-dip at 90$^\circ$ \\
+Seismic moment & $M_0 = 10^{1.5 M_w + 9.05}$\,N\,m \\
+Stress drop & MPa, elliptical crack with semi-axes $L_c$ and $W_c$ \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}[fragile]{Upgrading from 0.1}
+\begin{itemize}
+  \item In 0.1 the lag axis of every ASTF was labeled \textbf{one sample early}. Shapes, VR, $\tau_c$ and the
+        inversion were right; onsets \code{t1} and the support \code{start} move one sample later.
+  \item Whether a record is integrated is now the \code{units} column, not the channel name \code{HG}.
+\end{itemize}
+\code{pld.read\_picks} refuses an old table and says what to do. Convert it once:
+\begin{lstlisting}[language=Python]
+pld.upgrade_picks("my_event_astf/picks.csv", "my_event")
+\end{lstlisting}
+\begin{itemize}
+  \item Each pick then gives exactly the same ASTF as before; the saved ASTF files are shifted too, and the
+        original table is kept as \code{picks\_bayes2mt-0.1.csv}.
+  \item Write the duration table again (its \code{t1} were one sample early). The $\tau_c$, and the
+        inversion, do not change.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Common problems}
+\footnotesize
+\begin{tabular}{@{}L{0.36\textwidth}L{0.6\textwidth}@{}}
+\toprule
+What you see & What to do \\
+\midrule
+\code{check\_folder} lists a problem & It says which: a missing EGF record, different sampling rates, a missing
+arrival time, a wrong reference time, a record too short. \\
+The picker shows \code{VBox(...)} as text & Select the \code{bayes2mt} kernel; check the ipywidgets version. \\
+``the support \ldots\ does not fit on the lag axis'' & Lengthen the cut window (\emph{More settings}), or shorten
+the support. \\
+The misfit curve has no flat part & Try the filter; otherwise reject the station. Not every station gives a
+usable ASTF. \\
+R-hat above 1.01 & Run longer; check that no posterior piles up at a prior bound. \\
+Neither nodal plane preferred & Use other information, or report both. \\
+A wide interval for $W_c$ and $\Delta\sigma$ & Usually the data: the width is the least resolved parameter.
+More azimuths and SmS help. \\
+The inversion uses every core & Pass \code{n\_jobs}; the result does not change. \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Citation, and where to go next}
+If you use bayes2mt, please cite
+\begin{quote}
+\small
+Seo, M.-S., Han, S., Kim, W.-Y., \& Kim, Y. (2026). Rupture properties, source scaling, and directivity of
+small intraplate earthquakes: insights from a dense seismic network and Moho-reflected phases in the southern
+Korean Peninsula. \emph{Journal of Geophysical Research: Solid Earth}, 131(12), e2026JB034736.
+\url{https://doi.org/10.1029/2026JB034736}
+\end{quote}
+and the methods and software your work relies on (listed in the README and the documentation).
+\bigskip
+
+\begin{itemize}
+  \item Documentation: \url{https://bayes2mt.readthedocs.io}
+  \item Code, issues: \url{https://github.com/seismoseo/bayes2mt}
+  \item Data and scripts of the paper: \url{https://doi.org/10.5281/zenodo.24281983}
+\end{itemize}
+\end{frame}
+
+\end{document}

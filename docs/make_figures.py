@@ -1,4 +1,5 @@
-"""The figures of the README, from the published example (event 16 of Seo et al., 2026).
+"""The figures of the README, the documentation and the PDF tutorial, from the published
+example (event 16 of Seo et al., 2026).
 
     python docs/make_figures.py             # choosing_the_support.png, plus the
                                             # figures of the executed example notebooks
@@ -31,9 +32,10 @@ from bayes2mt.plotting import use_style  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "examples" / "data" / "event016"
 OUT = ROOT / "docs" / "images"
+TUTORIAL = ROOT / "docs" / "tutorial" / "figures"
 STATION, PHASE = "GOCB", "S"
 # too short, chosen (the published pick), too long; equal lightness (CIELAB L* 55),
-# distinguishable with the common colour-vision deficiencies
+# distinguishable with the common color-vision deficiencies
 CHOICES = ((0.09, "Too short", "#9d810c", "--"), (None, "Chosen", "#4f81e5", "-"),
            (0.30, "Too long", "#d1579f", ":"))
 
@@ -107,15 +109,26 @@ def support_figure(path):
 
 
 def notebook_figures():
-    """The ASTFs by azimuth (example 02) and the inversion summary (example 03),
-    as the executed notebooks show them."""
-    wanted = {"02_astf_retrieval": ("plot_astfs_by_azimuth(", "astfs_by_azimuth.png"),
-              "03_sdm_inversion": ("plot_sdm_summary(", "sdm_summary.png")}
-    for name, (call, target) in wanted.items():
+    """Figures of the executed example notebooks, as the notebooks show them: the
+    ASTFs by azimuth and the retrieval at one station (example 02), the inversion
+    summary and the corner plot (example 03)."""
+    wanted = [("02_astf_retrieval", "plot_astfs_by_azimuth(", OUT / "astfs_by_azimuth.png"),
+              ("02_astf_retrieval", "plot_astf_retrieval(", TUTORIAL / "astf_retrieval.png"),
+              ("03_sdm_inversion", "plot_sdm_summary(", OUT / "sdm_summary.png"),
+              ("03_sdm_inversion", "plot_corner(", TUTORIAL / "corner.png")]
+    for name, call, target in wanted:
         nb = json.loads((ROOT / "examples" / f"{name}.ipynb").read_text())
         cell = next(c for c in nb["cells"] if c["cell_type"] == "code" and call in "".join(c["source"]))
         png = next(o["data"]["image/png"] for o in cell.get("outputs", []) if "image/png" in o.get("data", {}))
-        (OUT / target).write_bytes(base64.b64decode(png))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(base64.b64decode(png))
+        if target.parent == TUTORIAL:     # slides need no more than 2000 px; 256 colors
+            from PIL import Image         # (octree keeps the thin pure-red MAP lines red)
+            with Image.open(target) as im:
+                if max(im.size) > 2000:
+                    im = im.convert("RGB")
+                    im.thumbnail((2000, 2000), Image.LANCZOS)
+                    im.quantize(256, method=Image.Quantize.FASTOCTREE).save(target, optimize=True)
 
 
 def picker_screenshot(path):
