@@ -130,6 +130,19 @@ def _window_key(p):
             p.window_start, p.window_end, p.filter_mode)
 
 
+def _same_value(new, old):
+    """True if a widget value equals the previous one up to float rounding.
+    A browser slider sends back the value it was given in its own arithmetic
+    (-0.010000000000000009 for -0.01); that is not a change."""
+    if new is None or old is None or isinstance(new, str) or isinstance(old, str):
+        return new == old
+    try:
+        a, b = np.asarray(new, dtype=float), np.asarray(old, dtype=float)
+    except (TypeError, ValueError):
+        return new == old
+    return a.shape == b.shape and bool(np.all(np.abs(a - b) <= 1e-6))      # set_params rounds to 1e-6
+
+
 class PLDPicker:
     """Station-by-station PLD with live diagnostics.
 
@@ -800,9 +813,9 @@ class PLDPicker:
             "figure": W.Image(format="png", layout=W.Layout(width="100%", max_width="1280px")),
         }
         for name in PARAMS:
-            w[name].observe(lambda ch, n=name: self._on_change(lambda: self.set_params(**{n: ch["new"]})),
+            w[name].observe(lambda ch, n=name: self._on_value(ch, lambda: self.set_params(**{n: ch["new"]})),
                             names="value")
-        w["zoom"].observe(lambda ch: self._on_change(lambda: self.set_params(zoom=ch["new"])),
+        w["zoom"].observe(lambda ch: self._on_value(ch, lambda: self.set_params(zoom=ch["new"])),
                           names="value")
         w["station"].observe(lambda ch: self._on_change(lambda: self.select(ch["new"])), names="value")
         w["prev"].on_click(lambda _: self._on_change(self.previous))
@@ -811,11 +824,11 @@ class PLDPicker:
         w["reject"].on_click(lambda _: self._on_change(self._reject_and_advance))
         w["save"].on_click(lambda _: self._on_change(self._save_table))
         for name in ("display_start", "display_end"):
-            w[name].observe(lambda ch: self._on_change(lambda: self.set_display_window(
+            w[name].observe(lambda ch: self._on_value(ch, lambda: self.set_display_window(
                 w["display_start"].value, w["display_end"].value)), names="value")
-        w["scan_max"].observe(lambda ch: self._on_change(lambda: self.set_scan_max(ch["new"])), names="value")
+        w["scan_max"].observe(lambda ch: self._on_value(ch, lambda: self.set_scan_max(ch["new"])), names="value")
         for name in ("astf_start", "astf_end"):
-            w[name].observe(lambda ch: self._on_change(lambda: self.set_astf_window(
+            w[name].observe(lambda ch: self._on_value(ch, lambda: self.set_astf_window(
                 w["astf_start"].value, w["astf_end"].value)), names="value")
         settings = W.VBox([
             W.HTML("<b>Filter</b> (applied to the whole record before cutting)"),
@@ -854,6 +867,13 @@ class PLDPicker:
             action()
         except Exception as err:
             self._w["message"].value = f"<span style='color:#b00'>{type(err).__name__}: {err}</span>"
+
+    def _on_value(self, change, action):
+        """``_on_change`` for a widget value: a value the browser sends back
+        unchanged (up to rounding) is not a change and must not redraw, which
+        would also clear the message of the last action."""
+        if not _same_value(change["new"], change["old"]):
+            self._on_change(action)
 
     def _advance(self):
         """Select the next pending station after the current one (or redraw)."""
@@ -928,7 +948,9 @@ class PLDPicker:
     def _slider_bounds(self, p):
         """(min, max) of the start, duration and shift sliders for pick ``p``:
         the instance ranges, kept inside the window's lag axis, and widened to a
-        saved value outside them."""
+        saved value outside them. Each minimum lies a whole number of samples
+        below the value, so the slider (min + k * step) holds the value exactly
+        and the browser does not round it to a neighboring position."""
         b = {k: list(v) for k, v in self.sliders.items()}
         if self.duration_range is not None:
             b["duration"][1] = max(b["duration"][1], self.duration_range[1])
@@ -942,7 +964,9 @@ class PLDPicker:
             b["duration"][1] = min(b["duration"][1], hi - p.start)
         for k in ("start", "duration", "shift"):
             v = getattr(p, k)
-            b[k] = [round(min(b[k][0], v), 6), round(max(b[k][1], v), 6)]
+            low = min(b[k][0], v)
+            low = v - dt * np.floor((v - low) / dt + 1e-6)          # on the value's sample grid
+            b[k] = [round(low, 6), round(max(b[k][1], v), 6)]
             if b[k][1] - b[k][0] < dt:
                 b[k][1] = b[k][0] + dt
         return {k: tuple(v) for k, v in b.items()}

@@ -155,3 +155,38 @@ def test_live_figure_is_updated_in_place(picker):
     assert fig.get_layout_engine() is None or type(fig.get_layout_engine()).__name__ == "PlaceHolderLayoutEngine"
     picker.select("BGD")
     assert picker._view["fig"] is not fig and picker._view_station == "BGD"
+
+
+def test_value_sent_back_by_the_browser_is_not_a_change(picker):
+    """After a station change the browser sends slider values back in its own
+    arithmetic (-0.010000000000000009 for -0.01). That must not redraw, clear
+    the message of the last action, or fix the misfit zoom."""
+    assert picker.ui is not None
+    w = picker._w
+    picker.select("AJD")
+    w["accept"].click()
+    message = w["message"].value
+    assert message.startswith("Accepted AJD")
+    redraws = []
+    picker._redraw = lambda: redraws.append(picker.current)
+    for name in ("start", "duration", "shift"):
+        w[name].value = np.nextafter(w[name].value, 1)
+    low, high = w["zoom"].value
+    w["zoom"].value = (low, np.nextafter(high, 0))
+    assert redraws == [] and w["message"].value == message
+    assert picker.zoom.get(picker.current) is None
+    w["duration"].value = round(w["duration"].value + 0.01, 6)    # a real step still redraws
+    assert redraws == [picker.current]
+
+
+def test_slider_minimum_is_on_the_sample_grid(tmp_path):
+    """A slider minimum off the 0.01 s grid moves onto it, so the slider holds
+    the pick exactly (min + k * step) and the browser does not round it."""
+    picker = PLDPicker(DEMO, "S", picks=PICKS, output_dir=tmp_path,
+                       slider_ranges={"start": (-0.055, 0.1)}, **HYPOCENTER)
+    picker.select("AJD")
+    bounds = picker._slider_bounds(picker.pick)
+    for name in ("start", "duration", "shift"):
+        steps = (getattr(picker.pick, name) - bounds[name][0]) / 0.01
+        assert abs(steps - round(steps)) < 1e-6
+    assert bounds["start"][0] == -0.05
