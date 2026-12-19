@@ -4,8 +4,9 @@ functions, deterministic (CVXPY) and hierarchical Bayesian (BayesBay).
 
 Modules
 -------
+prepare        waveform folders: build one from ObsPy streams, or check one
 pld            projected Landweber deconvolution, tau_c
-interactive    station-by-station deconvolution in Jupyter
+interactive    station-by-station deconvolution in Jupyter (EventPicker, PLDPicker)
 geometry       take-off angles, slowness matrix, azimuthal coverage
 relloc         target-EGF relative location from ASTF onsets
 deterministic  semidefinite-program inversion (CVXPY)
@@ -16,8 +17,8 @@ synthetic      kinematic synthetic ASTFs and durations
 plotting       figures
 io, config     file formats and constants
 """
-from . import config, geometry, io, moments, pld, relloc, stressdrop, synthetic
+from . import config, geometry, io, moments, pld, prepare, relloc, stressdrop, synthetic
 
 __version__ = "0.1.3"
 
-__all__ = ["config", "geometry", "io", "moments", "pld", "relloc", "stressdrop", "synthetic"]
+__all__ = ["config", "geometry", "io", "moments", "pld", "prepare", "relloc", "stressdrop", "synthetic"]

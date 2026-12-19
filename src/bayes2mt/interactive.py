@@ -3,8 +3,14 @@
 For each station, set the ASTF support (``start, duration``) and the EGF
 ``shift``, inspect the duration-misfit trade-off curve (full and zoomed), the
 ASTF, the target and EGF windows and the waveform reconstruction, then accept
-or reject.  :class:`PLDPicker` records every choice in a picks table so the
-result can be re-run exactly (:func:`pld.retrieve_from_picks`).
+or reject.  :class:`PLDPicker` does this for one phase and records every
+choice in a picks table so the result can be re-run exactly
+(:func:`pld.retrieve_from_picks`); :class:`EventPicker` puts all phases of one
+event, with one or more EGFs, in one widget, with starting values scaled to
+the magnitude and one table for the inversion::
+
+    from bayes2mt.interactive import EventPicker
+    EventPicker("my_event", "my_event_astf")      # in a notebook cell
 
 Every widget callback is a plain method (``select``, ``set_params``,
 ``accept``, ``reject``, ``table``), so a session can be scripted and tested
@@ -48,6 +54,20 @@ ZOOM_MAX = 1.5           # upper end of the misfit-zoom slider (misfit > 1 means
 # Slider ranges [s] (step 0.01 s = one sample at 100 Hz); widened automatically for a saved pick outside them.
 SLIDERS = dict(start=(-0.20, 0.10), duration=(0.02, 0.40), shift=(-0.10, 0.10))
 PHASE_COLOR = {"P": "g", "S": "b", "SmS": "purple"}
+HELP_HTML = f"""<div style="line-height:1.45">
+<b>For each station</b> (they are listed by azimuth):
+<ol style="margin:4px 0">
+<li><b>Duration</b>: move it until the misfit curve (top) stops falling, and take the start of the flat
+part. A shorter support cuts off the end of the rupture; a longer one fits noise.</li>
+<li><b>Support start</b>: just before the ASTF rises. Lag 0 is where the target and EGF records line up on
+their origin times, so for nearly co-located events the ASTF starts near 0.</li>
+<li><b>EGF shift</b>: leave it at 0 unless the EGF record is visibly misaligned (e.g. an origin-time error).</li>
+<li>Check the ASTF shape and the reconstruction (bottom right), not only the VR (variance reduction; ASTFs
+with VR &ge; {VR_THRESHOLD:.0f} % are used in the inversion).</li>
+<li><b>Accept</b> saves the ASTF and its settings at once and moves on; <b>Reject</b> leaves the station
+out. Reopening the picker on the same output folder resumes the session.</li>
+</ol>
+The filter, cut window and plot ranges are under <i>More settings</i>.</div>"""
 FIGURE_DPI = 80          # 16 x 9 in figure -> 1280 x 720 px in the widget
 _CACHE_SIZE = 32
 
@@ -113,10 +133,18 @@ def _window_key(p):
 class PLDPicker:
     """Station-by-station PLD with live diagnostics.
 
+    For all phases of an event and several EGFs in one widget, use
+    :class:`EventPicker`.
+
     Parameters
     ----------
     waveform_dir : folder with ``Main/`` and ``EGF/`` SAC files of one event
+                   (see :mod:`bayes2mt.prepare`)
     phase        : "P", "S" or "SmS"
+    mw           : target magnitude: starting values, slider ranges, support
+                   scan and plot window from :func:`pld.suggest_settings`
+                   (arguments given explicitly take precedence); without it
+                   the values of the Mw 3.4 example are used
     picks        : starting values, a picks CSV (any phases) or a list of
                    :class:`pld.Pick`; stations without a pick start from
                    ``defaults``.
@@ -127,11 +155,14 @@ class PLDPicker:
     stations     : optional subset of station codes
     evla, evlo, evdp : hypocenter (deg, deg, km), needed for the duration
                    table (azimuth from the hypocenter, take-off angles)
-    defaults     : overrides of :data:`DEFAULT_PICK`
+    defaults     : overrides of :data:`DEFAULT_PICK` (any :class:`pld.Pick`
+                   setting, e.g. ``window_end`` or ``freqmin``)
+    display_window : (from, to) [s from the arrival] of the record panel
+    duration_range, duration_step : support durations [s] of the trade-off
+                   curve (default 0.02 to 0.40 s in steps of one sample)
     slider_ranges: overrides of :data:`SLIDERS` (``start``, ``duration``,
-                   ``shift``: (min, max) [s]), e.g. for events larger than M3;
-                   start and duration are further kept inside the window's
-                   lag axis (:func:`pld.lag_axis_limits`)
+                   ``shift``: (min, max) [s]); start and duration are further
+                   kept inside the window's lag axis (:func:`pld.lag_axis_limits`)
     astf_window  : (from, to) [s] of the ASTF panel; ``None`` follows the
                    support (the panel ends just after it)
     acceleration_channels : channel codes whose records are acceleration
@@ -145,9 +176,23 @@ class PLDPicker:
     def __init__(self, waveform_dir, phase, picks=None, output_dir=None, stations=None,
                  evla=None, evlo=None, evdp=None, defaults=None, display_window=None,
                  duration_range=None, duration_step=None, slider_ranges=None, astf_window=None,
-                 acceleration_channels=(), model=None):
+                 acceleration_channels=(), model=None, mw=None):
         if phase not in pld.PHASE_SETUP:
             raise ValueError(f"phase must be one of {list(pld.PHASE_SETUP)}")
+        candidates = find_stations(waveform_dir, phase, stations)
+        if not candidates:
+            raise FileNotFoundError(f"no {phase} target/EGF SAC pairs in {waveform_dir} "
+                                    "(prepare.check_folder lists what is missing)")
+        if mw is not None:
+            from obspy import read
+            first = next(iter(candidates.values()))[0]
+            suggested = pld.suggest_settings(mw, read(str(first.main), headonly=True)[0].stats.delta, phase)
+            defaults = {**suggested["defaults"], **(defaults or {})}
+            slider_ranges = {**suggested["slider_ranges"], **(slider_ranges or {})}
+            display_window = display_window or suggested["display_window"]
+            duration_range = duration_range or suggested["duration_range"]
+            duration_step = duration_step or suggested["duration_step"]
+        self.mw = mw
         self.waveform_dir, self.phase = Path(waveform_dir), phase
         self.output_dir = Path(output_dir) if output_dir is not None else None
         self.hypocenter = (evla, evlo, evdp)
@@ -171,9 +216,6 @@ class PLDPicker:
             raise ValueError("duration_range must be a positive (minimum, maximum)")
         if duration_step is not None and duration_step <= 0:
             raise ValueError("duration_step must be positive")
-        candidates = find_stations(waveform_dir, phase, stations)
-        if not candidates:
-            raise FileNotFoundError(f"no {phase} target/EGF SAC pairs in {waveform_dir}")
         given = {q.station: q for q in self._read_picks(picks)}
         start = {**DEFAULT_PICK, **(defaults or {})}
         self.entries, self.picks = {}, {}
@@ -193,6 +235,8 @@ class PLDPicker:
         self._windows, self._curves, self._astfs = OrderedDict(), OrderedDict(), OrderedDict()
         self._ui, self._syncing = None, False
         self._view, self._view_station = None, None     # live figure (artists updated in place)
+        self.on_save = None         # replaces "Save table" (EventPicker: one table for all phases)
+        self.on_update = None       # called after a station is accepted or rejected (EventPicker overview)
         self._restore()
 
     # ------------------------------------------------------------ helpers
@@ -390,6 +434,8 @@ class PLDPicker:
             with open(base / name.format(code=sta), "wb") as f:
                 pickle.dump([astf.t, astf.f, astf.vr], f)
             self._write_records(sta, self.picks[sta])
+        if self.on_update is not None:
+            self.on_update()
         return astf
 
     def _discard(self, sta):
@@ -399,6 +445,8 @@ class PLDPicker:
             base, name, _, _ = self._folder()
             (base / name.format(code=sta)).unlink(missing_ok=True)
             self._write_records(sta, None)
+        if self.on_update is not None:
+            self.on_update()
 
     def _write_records(self, station, pick):
         """Replace one station's row in picks.csv and the station/azimuth lists
@@ -506,7 +554,8 @@ class PLDPicker:
         ax = fig.subplot_mosaic([["full"] * 3 + ["zoom"] * 3,
                                  ["astf"] * 2 + ["pair"] * 2 + ["recon"] * 2])
         h = {"fig": fig, "ax": ax}
-        for key, title in (("full", "Trade-off curve"), ("zoom", "Trade-off curve (zoomed)")):
+        for key, title in (("full", "Misfit against support duration"),
+                           ("zoom", "The same, zoomed (Misfit zoom slider)")):
             axk = ax[key]
             h[f"{key}_line"], = axk.plot([], [], color="k", lw=2)
             h[f"{key}_dots"] = axk.scatter([], [], color="r", s=25, zorder=3)
@@ -515,8 +564,8 @@ class PLDPicker:
             h[f"{key}_vline"] = axk.axvline(0.0, color="b", lw=1.5, alpha=0.4)
             axk.xaxis.set_major_locator(MaxNLocator(7))
             axk.xaxis.set_minor_locator(AutoMinorLocator(4))
-            axk.set_xlabel("ASTF duration (s)", fontsize=14)
-            axk.set_ylabel("Misfit (1 - VR/100)", fontsize=14)
+            axk.set_xlabel("Support duration (s)", fontsize=14)
+            axk.set_ylabel("Misfit (1 − VR/100)", fontsize=14)
             axk.set_title(title, fontsize=16)
 
         axa = ax["astf"]
@@ -528,8 +577,8 @@ class PLDPicker:
         h["tau_bar"], = axa.plot([], [], color="r", lw=4)
         h["centroid"] = axa.scatter([], [], s=80, color="k", zorder=10)
         axa.set_xlim(-0.15, 0.3)
-        axa.set_xlabel("Deconvolution lag (s)", fontsize=14)
-        axa.set_title("ASTF", fontsize=16)
+        axa.set_xlabel("Lag (s); 0 = origin times aligned", fontsize=14)
+        axa.set_title("ASTF (red: support)", fontsize=16)
 
         axp = ax["pair"]
         h["target"], = axp.plot([], [], color="k", lw=1.5, label="Target")
@@ -541,15 +590,15 @@ class PLDPicker:
         axp.xaxis.set_major_locator(MaxNLocator(6))
         axp.set_yticks([])
         axp.set_xlim(*self.display_window)
-        axp.set_xlabel("Time from arrival (s)", fontsize=14)
-        axp.set_title("Target - EGF pair", fontsize=16)
+        axp.set_xlabel(f"Time from the {self.phase} arrival (s)", fontsize=14)
+        axp.set_title("Target and EGF records (shaded: cut window)", fontsize=16)
         axp.grid()
 
         axr = ax["recon"]
-        h["data"], = axr.plot([], [], color="k", lw=1.5, label="Data")
+        h["data"], = axr.plot([], [], color="k", lw=1.5, label="Target")
         h["recon"], = axr.plot([], [], lw=1.5)
         axr.set_yticks([])
-        axr.set_xlabel("Time from arrival (s)", fontsize=14)
+        axr.set_xlabel(f"Time from the {self.phase} arrival (s)", fontsize=14)
         axr.xaxis.set_major_locator(MaxNLocator(6))
 
         for axk in ax.values():
@@ -585,7 +634,7 @@ class PLDPicker:
         t_dec = a.t + p.shift
         h["astf_line"].set_data(t_dec, a.f)
         h["astf_line"].set_color(color)
-        h["astf_line"].set_label(f"VR={a.vr:.1f}%")
+        h["astf_line"].set_label(f"VR {a.vr:.1f} %")
         h["astf_dots"].set_offsets(np.column_stack([t_dec, a.f]))
         for name, make in (("astf_fill", lambda: axa.fill_between(t_dec, 0, a.f, color=color, alpha=0.2)),
                            ("support", lambda: axa.axvspan(p.start, p.start + p.duration, color="r",
@@ -599,7 +648,7 @@ class PLDPicker:
             tau = pld.characteristic_duration(a.t, a.f)
             tc, level = pld.centroid_time(a.t, a.f) + p.shift, 0.05 * a.f.max()
             h["tau_bar"].set_data([tc - tau / 2, tc + tau / 2], [level, level])
-            h["tau_bar"].set_label(rf"$\tau_c$={tau:.4f} s")
+            h["tau_bar"].set_label(rf"$\tau_c$ {tau:.3f} s")
             h["centroid"].set_offsets([[tc, level]])
             h["centroid"].set_label("Centroid")
             handles += [h["tau_bar"], h["centroid"]]
@@ -632,19 +681,18 @@ class PLDPicker:
         h["data"].set_data(tw, w.y)
         h["recon"].set_data(tw, recon)
         h["recon"].set_color(color)
-        h["recon"].set_label(f"Reconstructed (VR={a.vr:.1f}%)")
+        h["recon"].set_label(f"EGF convolved with ASTF (VR {a.vr:.1f} %)")
         leg = axr.legend(handles=[h["data"], h["recon"]], prop={"size": 11}, loc="upper left", ncol=2)
         leg.get_frame().set_edgecolor("none")
         lo, hi = min(w.y.min(), recon.min()), max(w.y.max(), recon.max())
         axr.set_ylim(lo - 0.05 * (hi - lo), hi + 0.35 * (hi - lo))       # room for the legend
         axr.set_xlim(float(tw[0]), float(tw[-1]))
-        name = "SmS" if p.phase == "SmS" else f"Direct {p.phase}"
-        axr.set_title(f"{name} reconstruction ({tw[0]:g} to {tw[-1]:g} s)", fontsize=14)
+        axr.set_title("Target and its reconstruction (cut window)", fontsize=16)
 
         verdict = "passes" if a.vr >= VR_THRESHOLD else "fails"
-        h["title"].set_text(f"{e.network}.{sta} ({e.channel}{pld.PHASE_SETUP[p.phase][0]}), {p.phase} phase, "
-                            f"azimuth {e.azimuth:.1f}°: VR {a.vr:.1f} %, {verdict} QC "
-                            f"(threshold {VR_THRESHOLD:.0f} %); status {self.status[sta]}")
+        h["title"].set_text(f"{e.network}.{sta} {e.channel}{pld.PHASE_SETUP[p.phase][0]}, {p.phase}, "
+                            f"azimuth {self.station_azimuth(sta):.0f}°: VR {a.vr:.1f} % ({verdict} the "
+                            f"{VR_THRESHOLD:.0f} % check), {self.status[sta]}")
 
     def _astf_xlim(self, p):
         """ASTF panel range: astf_window if set, else the support with a margin."""
@@ -674,7 +722,8 @@ class PLDPicker:
 
     # ------------------------------------------------------------- widgets
     def _station_options(self):
-        return [(f"{s}  ({self.entries[s].azimuth:.1f}°)  {self.status[s]}", s) for s in self.order]
+        return [(f"{s} {self.entries[s].channel}  ·  {self.station_azimuth(s):.0f}°  ·  {self.status[s]}", s)
+                for s in self.order]
 
     @property
     def ui(self):
@@ -694,47 +743,50 @@ class PLDPicker:
 
     def _build_ui(self):
         import ipywidgets as W
-        num = dict(continuous_update=False, layout=W.Layout(width="190px"),
-                   style={"description_width": "85px"})
+        num = dict(continuous_update=False, layout=W.Layout(width="250px"),
+                   style={"description_width": "135px"})
         # sliders redraw while dragged (the front end sends the latest value whenever the
         # kernel is free, so a slow step never queues up); the readout can also be typed
-        # into, and the arrow keys move by one step
-        slider = dict(continuous_update=True, readout_format=".2f", layout=W.Layout(width="420px"),
-                      style={"description_width": "95px"})
+        # into, and the arrow keys move by one step (one sample)
+        slider = dict(continuous_update=True, readout_format=".2f", layout=W.Layout(width="440px"),
+                      style={"description_width": "110px"})
         w = self._w = {
             "station": W.Dropdown(options=self._station_options(), value=self.current,
-                                  description="Station", layout=W.Layout(width="330px")),
-            "prev": W.Button(description="Previous", icon="arrow-left", layout=W.Layout(width="110px")),
-            "next": W.Button(description="Next", icon="arrow-right", layout=W.Layout(width="110px")),
-            "channel": W.Text(description="Channel", disabled=True, layout=W.Layout(width="150px"),
-                              style={"description_width": "60px"}),
+                                  description="Station", layout=W.Layout(width="360px"),
+                                  style={"description_width": "55px"}),
+            "prev": W.Button(description="◀ Previous", layout=W.Layout(width="110px")),
+            "next": W.Button(description="Next ▶", layout=W.Layout(width="110px")),
             "start": W.FloatSlider(min=self.sliders["start"][0], max=self.sliders["start"][1], step=0.01,
-                                   description="Start (s)", **slider),
-            "duration": W.FloatSlider(min=self.sliders["duration"][0], max=self.sliders["duration"][1], step=0.01,
-                                      description="Duration (s)", **slider),
+                                   description="Support start (s)", **slider),
+            "duration": W.FloatSlider(min=self.sliders["duration"][0], max=self.sliders["duration"][1],
+                                      step=0.01, description="Duration (s)", **slider),
             "shift": W.FloatSlider(min=self.sliders["shift"][0], max=self.sliders["shift"][1], step=0.01,
                                    description="EGF shift (s)", **slider),
-            "freqmin": W.FloatText(description="Low (Hz)", step=0.1, **num),
-            "freqmax": W.FloatText(description="High (Hz)", step=1.0, **num),
+            "zoom": W.FloatRangeSlider(min=0.0, max=ZOOM_MAX, step=0.01, description="Misfit zoom",
+                                       continuous_update=True, readout_format=".2f", **{
+                                           k: v for k, v in slider.items()
+                                           if k not in ("continuous_update", "readout_format")}),
+            "filter_mode": W.Dropdown(options=[("High-pass", "highpass"), ("Band-pass", "bandpass"),
+                                                ("High-pass if high ≥ Nyquist", "auto")],
+                                      description="Filter", layout=W.Layout(width="340px"),
+                                      style={"description_width": "135px"}),
+            "freqmin": W.FloatText(description="Low corner (Hz)", step=0.1, **num),
+            "freqmax": W.FloatText(description="High corner (Hz)", step=1.0, **num),
+            "window_start": W.FloatText(description="Cut from (s)", step=.1, **num),
+            "window_end": W.FloatText(description="Cut to (s)", step=.1, **num),
             "iter_max": W.IntText(description="Iterations", step=10, **num),
-            "interpolate": W.Checkbox(description="Resample to 500 Hz", indent=False),
-            "window_start": W.FloatText(description="Cut start (s)", step=.1, **num),
-            "window_end": W.FloatText(description="Cut end (s)", step=.1, **num),
-            "filter_mode": W.Dropdown(options=[("Auto (legacy)", "auto"), ("Bandpass", "bandpass"),
-                                                ("High-pass", "highpass")],
-                                      description="Filter", layout=W.Layout(width="220px")),
-            "display_start": W.FloatText(description="Plot start (s)", step=.5, **num),
-            "display_end": W.FloatText(description="Plot end (s)", step=.5, **num),
-            "scan_max": W.FloatText(description="Scan max (s)", step=.1, **num),
+            "interpolate": W.Checkbox(description="Resample to 500 samples/s", indent=False,
+                                      layout=W.Layout(width="260px")),
+            "scan_max": W.FloatText(description="Longest scan (s)", step=.1, **num),
+            "display_start": W.FloatText(description="Records from (s)", step=.5, **num),
+            "display_end": W.FloatText(description="Records to (s)", step=.5, **num),
             "astf_start": W.FloatText(description="ASTF from (s)", step=.1, **num),
             "astf_end": W.FloatText(description="ASTF to (s)", step=.1, **num),
-            "zoom": W.FloatRangeSlider(min=0.0, max=ZOOM_MAX, step=0.01, description="Misfit zoom",
-                                       continuous_update=True, readout_format=".2f",
-                                       layout=W.Layout(width="420px"),
-                                       style={"description_width": "85px"}),
-            "accept": W.Button(description="Accept", button_style="success", icon="check"),
-            "reject": W.Button(description="Reject", button_style="danger", icon="times"),
-            "save": W.Button(description="Save table", icon="save",
+            "accept": W.Button(description="Accept", button_style="success",
+                               tooltip="save this ASTF and its settings, then go to the next station"),
+            "reject": W.Button(description="Reject", button_style="danger",
+                               tooltip="leave this station out, then go to the next station"),
+            "save": W.Button(description="Save table",
                              tooltip="write the duration table of the accepted stations"),
             "badge": W.HTML(), "message": W.HTML(), "progress": W.HTML(),
             "figure": W.Image(format="png", layout=W.Layout(width="100%", max_width="1280px")),
@@ -757,17 +809,32 @@ class PLDPicker:
         for name in ("astf_start", "astf_end"):
             w[name].observe(lambda ch: self._on_change(lambda: self.set_astf_window(
                 w["astf_start"].value, w["astf_end"].value)), names="value")
+        settings = W.VBox([
+            W.HTML("<b>Filter</b> (applied to the whole record before cutting)"),
+            W.HBox([w["filter_mode"], w["freqmin"], w["freqmax"]]),
+            W.HTML("<b>Deconvolution</b> (cut window in seconds from the arrival; the support must fit "
+                   "in the lag axis it gives, about ±half its length)"),
+            W.HBox([w["window_start"], w["window_end"], w["iter_max"], w["interpolate"]]),
+            W.HTML("<b>Display only</b> (does not change the ASTF)"),
+            W.HBox([w["scan_max"], w["display_start"], w["display_end"]]),
+            W.HBox([w["astf_start"], w["astf_end"]]),
+        ])
+        # plain toggles instead of an Accordion: no icon font needed, same look in every front end
+        panels = {"help": W.HTML(HELP_HTML), "settings": settings}
+        for key, label in (("help", "How to choose"), ("settings", "More settings")):
+            w[f"show_{key}"] = W.ToggleButton(description=label, value=False, layout=W.Layout(width="150px"))
+            panels[key].layout = W.Layout(display="none", border="1px solid #ccc", padding="4px 10px")
+            w[f"show_{key}"].observe(lambda ch, b=panels[key]: setattr(b.layout, "display",
+                                                                       "" if ch["new"] else "none"),
+                                     names="value")
         table_box = W.Box([w["progress"]], layout=W.Layout(max_height="260px", overflow="auto",
                                                            border="1px solid #ccc"))
         self._ui = W.VBox([
-            W.HBox([w["prev"], w["station"], w["next"], w["channel"]]),
+            W.HBox([w["prev"], w["station"], w["next"]]),
             W.HBox([w["start"], w["duration"]]),
             W.HBox([w["shift"], w["zoom"]]),
-            W.HBox([w["freqmin"], w["freqmax"], w["iter_max"], w["interpolate"]]),
-            W.HBox([w["filter_mode"], w["window_start"], w["window_end"]]),
-            W.HBox([w["display_start"], w["display_end"], w["scan_max"], w["astf_start"], w["astf_end"]]),
-            W.HBox([w["accept"], w["reject"], w["save"], w["badge"]]),
-            w["message"], w["figure"], table_box,
+            W.HBox([w["accept"], w["reject"], w["save"], w["show_help"], w["show_settings"]]),
+            W.HBox([w["badge"]]), panels["help"], panels["settings"], w["message"], w["figure"], table_box,
         ])
 
     def _on_change(self, action):
@@ -800,6 +867,9 @@ class PLDPicker:
         self._w["message"].value = f"Accepted {sta} (VR {astf.vr:.1f} %){where}"
 
     def _save_table(self):
+        if self.on_save is not None:
+            self._w["message"].value = self.on_save()
+            return
         if self.output_dir is None:
             raise RuntimeError("no output_dir: give PLDPicker(..., output_dir=...) to save files")
         path = self.output_dir / f"tauc_table_{self.phase}.csv"
@@ -823,21 +893,23 @@ class PLDPicker:
         try:
             w["station"].options = self._station_options()
             w["station"].value = self.current
-            w["channel"].value = p.channel
-            bounds = self._slider_bounds(p)
+            bounds, dt = self._slider_bounds(p), self._sample_interval(p)
+            digits = max(2, int(np.ceil(-np.log10(dt) - 1e-9)))
             for name in PARAMS:
                 value = getattr(p, name)
                 if value is None and name in ("window_start", "window_end"):
                     value = pld.window_bounds(p)[0 if name == "window_start" else 1]
                 if name in bounds:             # the slider's range for this station and window
                     lo, hi = bounds[name]
-                    w[name].max = max(hi, w[name].min + 0.01)
-                    w[name].min = min(lo, w[name].max - 0.01)
+                    w[name].max = max(hi, w[name].min + dt)
+                    w[name].min = min(lo, w[name].max - dt)
                     w[name].max = hi
+                    w[name].step = dt          # one sample
+                    w[name].readout_format = f".{digits}f"
                 w[name].value = value
             w["display_start"].value, w["display_end"].value = self.display_window
             w["scan_max"].value = .4 if self.duration_range is None else self.duration_range[1]
-            w["astf_start"].value, w["astf_end"].value = self._astf_xlim(p)
+            w["astf_start"].value, w["astf_end"].value = (round(v, 4) for v in self._astf_xlim(p))
             w["freqmax"].disabled = p.filter_mode == "highpass"
         finally:
             self._syncing = False
@@ -852,20 +924,27 @@ class PLDPicker:
         b = {k: list(v) for k, v in self.sliders.items()}
         if self.duration_range is not None:
             b["duration"][1] = max(b["duration"][1], self.duration_range[1])
+        dt = self._sample_interval(p)
         try:
             lo, hi = self.support_limits(p.station)
-            dt = self.windows(p.station).dt
         except Exception:                       # window not readable: the plot shows the error
-            lo = hi = dt = None
+            lo = hi = None
         if lo is not None:
             b["start"] = [max(b["start"][0], lo), min(b["start"][1], hi - dt)]
             b["duration"][1] = min(b["duration"][1], hi - p.start)
         for k in ("start", "duration", "shift"):
             v = getattr(p, k)
             b[k] = [round(min(b[k][0], v), 6), round(max(b[k][1], v), 6)]
-            if b[k][1] - b[k][0] < 0.01:
-                b[k][1] = b[k][0] + 0.01
+            if b[k][1] - b[k][0] < dt:
+                b[k][1] = b[k][0] + dt
         return {k: tuple(v) for k, v in b.items()}
+
+    def _sample_interval(self, p):
+        """Sample interval [s] of the station's deconvolution windows (0.01 s if unreadable)."""
+        try:
+            return float(self.windows(p.station).dt)
+        except Exception:
+            return 0.01
 
     def _redraw(self):
         w = self._w
@@ -905,7 +984,9 @@ class PLDPicker:
         tab = self.table()
         counts = tab["status"].value_counts()
         head = " / ".join(f"{counts.get(k, 0)} {k}" for k in ("accepted", "rejected", "pending"))
-        return (f"<b>Progress:</b> {head}"
+        tab = tab.rename(columns=dict(azimuth="azimuth (°)", start="start (s)", duration="duration (s)",
+                                      shift="EGF shift (s)", vr="VR (%)", tauc="τc (s)"))
+        return (f"<b>Stations of this phase:</b> {head}"
                 + tab.to_html(index=False, float_format=lambda v: f"{v:.4g}", na_rep=""))
 
     def __repr__(self):
@@ -913,3 +994,218 @@ class PLDPicker:
         return (f"PLDPicker(phase={self.phase!r}, stations={len(self.order)}, "
                 f"accepted={counts.get('accepted', 0)}, rejected={counts.get('rejected', 0)}, "
                 f"current={self.current!r})")
+
+
+# ---------------------------------------------------------------- one event
+def read_event_info(folder):
+    """``event.json`` of a waveform folder, or of its parent folder (one event
+    with several EGF folders); {} when there is none."""
+    import json
+    for path in (Path(folder) / "event.json", Path(folder).parent / "event.json"):
+        if path.exists():
+            info = json.loads(path.read_text())
+            if info.get("velocity_model"):
+                info["velocity_model"] = str((path.parent / info["velocity_model"]).resolve())
+            return info
+    return {}
+
+
+def _waveform_folders(folder):
+    """{name: folder} of the waveform folders (with ``Main/`` and ``EGF/``) in ``folder``."""
+    folder = Path(folder)
+    if (folder / "Main").is_dir():
+        return {folder.name: folder}
+    found = {f.name: f for f in sorted(folder.iterdir()) if (f / "Main").is_dir() and (f / "EGF").is_dir()}
+    if not found:
+        raise FileNotFoundError(f"{folder} has no Main/ and EGF/ folders, and no subfolders with them "
+                                "(see bayes2mt.prepare for the layout)")
+    return found
+
+
+class EventPicker:
+    """All phases of one event, with one or more EGFs, in one widget.
+
+    Parameters
+    ----------
+    folder     : a waveform folder (``Main/``, ``EGF/``), or a folder of them,
+                 one per EGF.  ``event.json`` in the waveform folder or in
+                 ``folder`` gives ``latitude``, ``longitude``, ``depth_km`` and
+                 ``mw`` of the target; optional ``velocity_model`` (``.nd`` file,
+                 relative to the json file) and ``acceleration_channels``.
+    output_dir : where results are written: ``picks.csv``, the ASTFs and
+                 ``tauc_table.csv`` (the input of the inversion); one subfolder
+                 per EGF folder when there are several.  An existing session
+                 there is resumed.
+    picks      : starting values: a picks CSV (one EGF folder) or
+                 {EGF folder name: CSV}; stations without one start from
+                 :func:`pld.suggest_settings` for the target magnitude
+    phases     : phases to pick
+    **options  : further :class:`PLDPicker` arguments (e.g. ``stations``,
+                 ``defaults``, ``display_window``)
+
+    Records of channels whose instrument code (second letter) is ``N`` or ``G``
+    are treated as acceleration unless ``event.json`` lists
+    ``acceleration_channels``; the widget states which.
+    """
+
+    def __init__(self, folder, output_dir, picks=None, phases=("P", "S", "SmS"), **options):
+        self.folders = _waveform_folders(folder)
+        self.output_dir = Path(output_dir)
+        self.phases = tuple(phases)
+        if not set(self.phases) <= set(pld.PHASE_SETUP):
+            raise ValueError(f"phases must be among {list(pld.PHASE_SETUP)}")
+        many = len(self.folders) > 1
+        if picks is not None and not isinstance(picks, dict):
+            if many:
+                raise ValueError("several EGF folders: give picks as {folder name: picks CSV}")
+            picks = {next(iter(self.folders)): picks}
+        self.pickers, self.problems, self.info = {}, {}, {}
+        for name, path in self.folders.items():
+            info = self.info[name] = read_event_info(path)
+            channels = {f.name.split(".")[3][:-1] for f in (path / "Main").glob("*.sac")
+                        if len(f.name.split(".")) == 5}
+            acc = info.get("acceleration_channels")
+            info["acceleration_channels"] = sorted(acc if acc is not None else
+                                                   (c for c in channels if c[1:2] in ("N", "G")))
+            for phase in self.phases:
+                try:
+                    self.pickers[name, phase] = PLDPicker(
+                        path, phase, picks=(picks or {}).get(name),
+                        output_dir=self.output_dir / name if many else self.output_dir,
+                        evla=info.get("latitude"), evlo=info.get("longitude"), evdp=info.get("depth_km"),
+                        mw=info.get("mw"), acceleration_channels=info["acceleration_channels"],
+                        model=info.get("velocity_model"), **options)
+                except FileNotFoundError as err:
+                    self.problems[name, phase] = str(err)
+        if not self.pickers:
+            raise FileNotFoundError("no target/EGF pairs: " + "; ".join(self.problems.values()))
+        self.pair, self.phase = next(iter(self.pickers))
+        self._ui = None
+
+    @property
+    def picker(self):
+        """The :class:`PLDPicker` shown (current EGF folder and phase)."""
+        return self.pickers[self.pair, self.phase]
+
+    def show(self, pair=None, phase=None):
+        """Switch to another EGF folder and/or phase."""
+        pair, phase = pair or self.pair, phase or self.phase
+        if (pair, phase) not in self.pickers:
+            raise KeyError(self.problems.get((pair, phase), f"no picker for {pair}, {phase}"))
+        self.pair, self.phase = pair, phase
+        if self._ui is not None:
+            self._sync()
+
+    def table(self):
+        """Overview: stations accepted, rejected and pending per EGF folder and phase."""
+        rows = []
+        for (name, phase), p in self.pickers.items():
+            t = p.table()
+            counts = t["status"].value_counts()
+            accepted = t[t.status == "accepted"]
+            rows.append(dict(egf=name, phase=phase, stations=len(t), accepted=counts.get("accepted", 0),
+                             passing=int((accepted.vr >= VR_THRESHOLD).sum()),
+                             rejected=counts.get("rejected", 0), pending=counts.get("pending", 0),
+                             median_vr=accepted.vr.median()))
+        return pd.DataFrame(rows)
+
+    def duration_table(self, pair=None, path=None, qc=True):
+        """Duration table of all phases of one EGF folder (accepted stations,
+        VR >= VR_THRESHOLD with ``qc``), as the inversion reads it; written to
+        ``path`` if given."""
+        pair = pair or self.pair
+        parts = [p.duration_table(qc=qc) for (name, _), p in self.pickers.items() if name == pair]
+        tab = pd.concat([t for t in parts if len(t)] or [parts[0]], ignore_index=True)
+        order = tab["phase"].map({"P": 0, "S": 1, "SmS": 2})
+        tab = tab.assign(_o=order).sort_values(["_o", "azimuth"]).drop(columns="_o").reset_index(drop=True)
+        if path is not None:
+            tab.to_csv(path, index=False)
+        return tab
+
+    def save_table(self, pair=None):
+        """Write ``tauc_table.csv`` (all phases) next to the picks; returns the
+        path and the table."""
+        pair = pair or self.pair
+        folder = self.pickers[pair, next(ph for n, ph in self.pickers if n == pair)].output_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / "tauc_table.csv"
+        tab = self.duration_table(pair, path=path)
+        return path, tab
+
+    # ------------------------------------------------------------- widgets
+    @property
+    def ui(self):
+        if self._ui is None:
+            import ipywidgets as W
+            pairs = sorted({n for n, _ in self.pickers})
+            self._egf = W.Dropdown(options=pairs, value=self.pair, description="EGF",
+                                   layout=W.Layout(width="360px", display="" if len(pairs) > 1 else "none"),
+                                   style={"description_width": "55px"})
+            self._phase = W.ToggleButtons(options=list(self.phases), value=self.phase,
+                                          tooltips=[f"{ph} phase" for ph in self.phases],
+                                          style={"button_width": "70px"})
+            self._about, self._overview = W.HTML(), W.HTML()
+            self._box = W.Box()
+            self._syncing = False
+            self._egf.observe(lambda ch: self._switch(pair=ch["new"]), names="value")
+            self._phase.observe(lambda ch: self._switch(phase=ch["new"]), names="value")
+            for p in self.pickers.values():
+                p.on_save = self._on_save
+                p.on_update = self._update_overview
+            phase_label = W.HTML("<b>Phase</b>&nbsp;", layout=W.Layout(width="auto"))
+            self._ui = W.VBox([W.HBox([self._egf, phase_label, self._phase, self._about]), self._box,
+                               self._overview])
+            self._sync()
+        return self._ui
+
+    def _ipython_display_(self):
+        from IPython.display import display
+        display(self.ui)
+
+    def _switch(self, pair=None, phase=None):
+        if self._syncing:
+            return
+        pair, phase = pair or self.pair, phase or self.phase
+        if (pair, phase) not in self.pickers:            # e.g. no SmS records: back to the current one
+            self._sync()
+            problem = self.problems.get((pair, phase), f"{phase} is not available")
+            self._about.value += f" &nbsp;<span style='color:#b00'>{problem}</span>"
+            return
+        self.show(pair, phase)
+
+    def _sync(self):
+        self._syncing = True
+        try:
+            self._egf.value, self._phase.value = self.pair, self.phase
+        finally:
+            self._syncing = False
+        self._box.children = [self.picker.ui]
+        info, p = self.info[self.pair], self.picker
+        mw = f"Mw {info['mw']:g}" if "mw" in info else "no Mw in event.json (example starting values)"
+        acc = ", ".join(info["acceleration_channels"]) or "none"
+        where = p.output_dir if p.output_dir is not None else "memory only"
+        self._about.value = (f"&nbsp; {mw} &nbsp;·&nbsp; acceleration channels: {acc} &nbsp;·&nbsp; "
+                             f"saving to <code>{where}</code>")
+        self._update_overview()
+
+    def _update_overview(self):
+        if self._ui is None:
+            return
+        tab = self.table()
+        if len(self.folders) == 1:
+            tab = tab.drop(columns="egf")
+        tab = tab.rename(columns=dict(egf="EGF folder", passing=f"VR ≥ {VR_THRESHOLD:.0f} %",
+                                      median_vr="median VR (%)"))
+        self._overview.value = ("<b>All phases</b> (accepted stations with VR &ge; "
+                                f"{VR_THRESHOLD:.0f} % go into tauc_table.csv when you press Save table)"
+                                + tab.to_html(index=False, float_format=lambda v: f"{v:.1f}", na_rep=""))
+
+    def _on_save(self):
+        path, tab = self.save_table()
+        counts = tab.phase.value_counts().reindex(list(self.phases)).fillna(0).astype(int)
+        return (f"Saved {len(tab)} rows ({', '.join(f'{k} {v}' for k, v in counts.items())}) "
+                f"&rarr; {path}")
+
+    def __repr__(self):
+        return (f"EventPicker(folders={list(self.folders)}, phases={self.phases}, "
+                f"current=({self.pair!r}, {self.phase!r}))")

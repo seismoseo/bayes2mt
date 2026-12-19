@@ -111,10 +111,10 @@ def test_astf_panel_range(tmp_path):
     pytest.importorskip("ipywidgets")
     from bayes2mt.interactive import PLDPicker
     p = PLDPicker(waveform_dir(tmp_path), "P", picks=[pick(duration=2.3)], astf_window=(-1.0, 5.0))
-    ax = next(a for a in p.plot().axes if a.get_title() == "ASTF")
+    ax = next(a for a in p.plot().axes if a.get_title().startswith("ASTF"))
     assert ax.get_xlim() == pytest.approx((-1.0, 5.0))
     p.set_astf_window(None, None)                            # back to following the support
-    ax = next(a for a in p.plot().axes if a.get_title() == "ASTF")
+    ax = next(a for a in p.plot().axes if a.get_title().startswith("ASTF"))
     assert ax.get_xlim()[1] == pytest.approx(-0.4 + 2.3 + 0.08 * 2.3)
     with pytest.raises(ValueError):
         p.set_astf_window(2.0, 1.0)
