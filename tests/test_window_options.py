@@ -42,13 +42,13 @@ def test_long_cut_keeps_late_energy_and_event_origin_alignment(tmp_path):
         pld.prepare_windows(main,egf,replace(p,window_start=3.,window_end=1.))
 
 
-def test_csv_retains_window_and_filter_with_legacy_defaults(tmp_path):
+def test_csv_retains_window_and_filter_and_their_defaults(tmp_path):
     old=pld.Pick("TEST","P","HH")
     new=replace(old,window_start=-1.,window_end=3.,filter_mode="highpass",freqmin=1.)
     f=tmp_path/"picks.csv"
     pld.write_picks([old,new],f)
     assert pld.read_picks(f)==[old,new]
-    # Existing CSVs without the new fields retain their extraction and auto-filter behavior.
+    # A table without these columns gets the default cut and the auto filter.
     import pandas as pd
     tab=pd.read_csv(f,keep_default_na=False).iloc[[0]]
     tab.drop(columns=["window_start","window_end","filter_mode"]).to_csv(f,index=False)

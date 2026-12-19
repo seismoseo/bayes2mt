@@ -249,7 +249,7 @@ class Pick:
     extra: dict = field(default_factory=dict)
     window_start: float | None = None  # seconds from target arrival; None keeps phase default
     window_end: float | None = None
-    filter_mode: str = "auto"         # auto (legacy), bandpass, or highpass
+    filter_mode: str = "auto"         # highpass, bandpass, or auto (high-pass when freqmax >= Nyquist)
 
 
 @dataclass

@@ -89,3 +89,12 @@ def test_missing_folders_are_explained(tmp_path):
     ev.ui
     ev._phase.value = "S"
     assert ev.phase == "P" and "no S target/EGF" in ev._about.value
+
+
+def test_sliders_move_one_sample(tmp_path):
+    from bayes2mt.interactive import PLDPicker
+    p = PLDPicker(copy_pair(tmp_path / "event", stations=["GOCB"]), "S", mw=3.4)
+    p.ui
+    assert p._w["duration"].step == 0.01 and p._w["start"].readout_format == ".2f"
+    p.set_params(interpolate=True)                         # resampled to 500 samples/s
+    assert p._w["duration"].step == pytest.approx(0.002) and p._w["shift"].readout_format == ".3f"
