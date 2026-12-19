@@ -1,0 +1,48 @@
+# Changelog
+
+## 0.2.0 (2026-12-19)
+
+### Please read: picks tables of 0.1 need a one-time conversion
+
+- **ASTF lag axis.** The lag axis of every ASTF was labelled one sample early: a target that is its EGF delayed by
+  k samples gave a spike at k − 1 samples. Lag 0 now means that target and EGF are aligned on their origin times,
+  so ASTF onsets (`t1`) are the true differential travel times. The deconvolution itself was right: ASTF shapes,
+  VR, τc and the inversion results do not change; onsets, ASTF time axes and the support `start` move one sample
+  later.
+- **Record units.** Whether a record is integrated to velocity is now given by a `units` column in `picks.csv`
+  (`velocity` or `acceleration`), no longer by the channel name `HG`.
+- `pld.read_picks` refuses a table of 0.1 and says what to do: `pld.upgrade_picks(path, waveform_dir)` converts it
+  once. It adds the units (acceleration for `HG` channels), moves `start` one sample later, so every pick gives
+  the same ASTF as before, shifts the time axes of the saved ASTF files beside it, and keeps the original table as
+  `<name>_bayes2mt-0.1.csv`. The example's picks and duration table are converted (onsets 0.01 s later).
+
+### New
+
+- `prepare.write_pair_folder`: a waveform folder from ObsPy streams (vertical and transverse records, rotated
+  when needed; reference times at the origins; arrival times from your picks or from TauP; `event.json`).
+  `prepare.check_folder` lists, in plain words, what is missing in a folder made by hand.
+- `interactive.EventPicker`: all phases of an event, with one or more EGFs, in one widget; starting values scaled
+  to the magnitude; one `tauc_table.csv` for the inversion; sessions resume.
+- `pld.suggest_settings(mw, dt, phase)`: starting values scaled to the magnitude and sampling; for Mw 3.4 at
+  100 samples/s they are the former defaults. `PLDPicker(..., mw=...)` uses them.
+- Picker: slider steps of one sample; filter, cut window and plot ranges under *More settings*; a short *How to
+  choose* guide; plain figure titles; `model=` for the take-off angles of the saved table; `slider_ranges` and
+  `astf_window` for long ASTFs.
+- `pld.Pick` takes `window_start`, `window_end` (the window that is deconvolved, in seconds from the arrival) and
+  `filter_mode` (`highpass`, `bandpass` or `auto`); they are saved in `picks.csv`.
+- README figures from the example event (`docs/images`, made by `docs/make_figures.py`).
+
+### Fixed
+
+- Supports of several seconds (large events) are kept inside the lag axis of the window, and τc pads an ASTF that
+  reaches an end of its axis.
+- `relloc` (rule `"minimum"`): the fine search box is re-centred until its best point is inside it; before, a best
+  point on the box edge could stop the search one box early. In the example the target moves from 104.9° to 106.2°
+  from vertical down (onset misfit 5.023 to 5.021 ms); azimuth (102°) and distance (67 m) are unchanged.
+- Summary figure: the directivity arrow ends at v0·τc; before, a fixed head was drawn beyond it.
+- The azimuth plot's time ticks follow the time span (long ASTFs).
+- Example 03 runs at most 8 chains at a time (the result does not depend on it).
+
+## 0.1.3
+
+Version archived with the data and scripts of Seo et al. (2026), [doi:10.5281/zenodo.24281983](https://doi.org/10.5281/zenodo.24281983).

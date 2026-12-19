@@ -4,11 +4,23 @@ Rupture length, width, directivity and stress drop of small earthquakes from **s
 moments**, using apparent source time functions (ASTFs) obtained with empirical Green's functions
 (EGFs).
 
+<p align="center">
+  <img src="docs/images/astfs_by_azimuth.png" width="41%" alt="ASTFs of the example event by azimuth">
+  <img src="docs/images/sdm_summary.png" width="57%" alt="Rupture ellipse and apparent durations of the example event">
+</p>
+
+*The example event (Mw 3.4, Haenam, South Korea; event 16 of Seo et al., 2026). Left: its P, S and SmS ASTFs by
+station azimuth; they are shortest toward the direction the rupture moved. Right: (a) the target relative to its
+EGF, in map view; (b) the rupture ellipse on the fault, best fit (black) and posterior samples (gray), with the
+centroid motion (arrow); (c, d) observed and predicted apparent durations τc.*
+
 ```
-waveforms ──pld──▶ ASTFs ──▶ durations τc ──inversion──▶ Lc, Wc, v0, stress drop
+waveforms ──EventPicker──▶ ASTFs ──▶ durations τc ──inversion──▶ Lc, Wc, v0, stress drop
 ```
 
-- `pld`: ASTFs by projected Landweber deconvolution, in batch or with an interactive picker
+- `prepare`: waveform folders from ObsPy streams, and a check of folders made by hand
+- `interactive.EventPicker`: the ASTFs of an event, station by station, in Jupyter; `pld` does the same in batch
+  (projected Landweber deconvolution)
 - `bayesian`: hierarchical Bayesian inversion ([BayesBay](https://bayes-bay.readthedocs.io); the data noise is sampled too)
 - `deterministic`: semidefinite-program inversion (McGuire, 2004; [CVXPY](https://www.cvxpy.org))
 - `moments`, `stressdrop`, `relloc`, `plotting`: rupture parameters, uncertainties and figures
@@ -39,7 +51,7 @@ error that `@jupyter-widgets/controls` is not registered.
 
 ## Quick start
 
-Run from the repository folder, on the bundled example event:
+Run from the repository folder, on the bundled example event (no widgets needed):
 
 ```python
 import json
@@ -68,11 +80,63 @@ print(f"Lc {best['Lc']:.0f} m (95 % HDI {low:.0f}-{high:.0f} m), stress drop {sd
 
 Step 2 takes about 2 min on 20 cores. The run is repeatable because the seed is fixed.
 
+## Your own event
+
+**1. Waveform folder.** From records with the instrument response removed (velocity or acceleration), in ObsPy:
+
+```python
+from obspy import read, read_inventory
+from bayes2mt import prepare
+
+target, egf = read("target/*.mseed"), read("egf/*.mseed")     # three components per station
+report = prepare.write_pair_folder(
+    "my_event", target, egf,
+    target_origin="2020-05-03T13:07:14.86", egf_origin="2020-04-28T03:52:02.21",
+    hypocenter=(34.6628, 126.4013, 20.58),                    # target: latitude, longitude, depth (km)
+    stations=read_inventory("stations.xml"), mw=3.4)
+prepare.check_folder("my_event")          # one row per record; the "problem" column should be empty
+```
+
+This writes the vertical and transverse records of both events in the layout below, and `event.json`. Arrival
+times are predicted with TauP (`model=`, a `.nd` velocity file; default: southern Korean Peninsula) unless you pass
+your picks (`arrivals=`, a table of P, S and SmS times); picks are better, because the deconvolution window is cut
+around them. A folder made another way can be checked with
+`prepare.check_folder`.
+
+**2. ASTFs.** In a Jupyter notebook:
+
+```python
+from bayes2mt.interactive import EventPicker
+EventPicker("my_event", "my_event_astf")
+```
+
+<p align="center"><img src="docs/images/picker.png" width="96%" alt="The EventPicker on the example event"></p>
+
+For each phase and station, set the support of the ASTF (where it starts and how long it is), check the fit, and
+accept or reject the station. Starting values are scaled to the magnitude in `event.json`. Each accepted ASTF
+is saved at once with its settings, and reopening the picker on the same output folder resumes the session. With
+several EGFs, put one waveform folder per EGF in the event folder (and `event.json` beside them): the picker
+offers a menu of EGFs. **Save table** writes `my_event_astf/tauc_table.csv`, the input of the inversion.
+
+<p align="center"><img src="docs/images/choosing_the_support.png" width="80%" alt="How the support duration is chosen"></p>
+
+*Choosing the support at one station of the example (S wave, GOCB). (a) Target and EGF records; the gray band is
+the window that is deconvolved. (b) Misfit against support duration; the circles mark the three supports in (c)
+and (d). (c) A support that is too short (0.09 s) cuts off the end of the rupture, and the deconvolution piles the
+missing moment into its last samples; the chosen support (0.15 s, at the start of the flat part of the curve) and a
+longer one (0.30 s) give nearly the same ASTF, the longer with small late wiggles from noise. (d) The target and
+its reconstruction from the EGF and the ASTF: variance reduction 87 % with the short support, 97 % with the chosen
+one.*
+
+**3. Inversion.** As in steps 2 and 3 of the Quick start, with `table = io.read_tauc_table("my_event_astf/tauc_table.csv")`
+and the fault plane of your event; notebook 3 shows how to choose between the two nodal planes and check
+convergence.
+
 ## Example notebooks (`examples/`)
 
 | Notebook | What it does |
 |---|---|
-| `01_pld_picker` | Choose the deconvolution window station by station with sliders, then accept or reject each station. The settings are saved to `picks.csv`. |
+| `01_pld_picker` | Check the example folder and pick the ASTFs of all phases with `EventPicker`; the same steps as plain method calls. |
 | `02_astf_retrieval` | Re-create all ASTFs from `picks.csv`, build the duration table, locate the EGF relative to the target, and plot the ASTFs by azimuth. |
 | `03_sdm_inversion` | Choose the fault plane, run the Bayesian inversion, check convergence, and draw the summary and corner plots. |
 
@@ -81,43 +145,43 @@ Its duration table (88 durations with VR ≥ 70 %) is that of event 16 in the ar
 example 03 gives the paper's values for that event within sampling variation; the medoid stress drop, which
 depends on the poorly resolved width, varies most.
 
-## Using your own data
+## File formats
 
-- **Waveforms**: one folder per event with `Main/` (target) and `EGF/` subfolders of SAC files named
-  `<origin>.<net>.<sta>.<channel><component>.sac`, with the SAC reference time at each event's origin.
+- **Waveform folder**: `Main/` (target) and `EGF/` subfolders of SAC files named
+  `<origin>.<net>.<sta>.<channel><component>.sac`, with the SAC reference time at each event's own origin.
   - Components: `Z` for P, `T` for S and SmS.
-  - Arrival times are read from the target headers: `a` for P and SmS, `t0` for S.
-- **Picks** (`picks.csv`), one row per station and phase:
+  - Arrival times of the target, in seconds after its origin, in the target headers: `a` of the `Z` file (P),
+    `t0` of the `T` file (S) and `a` of the `T` file (SmS). The same times cut the EGF records, so target and
+    EGF are aligned on their origin times.
+- **`event.json`** (in the waveform folder, or in the event folder above several of them): `latitude`,
+  `longitude`, `depth_km` and `mw` of the target. Optional: `velocity_model` (a TauP `.nd` file for take-off
+  angles; default: southern Korean Peninsula) and `acceleration_channels` (e.g. `["HG"]`; by default channels
+  whose instrument code, the second letter, is `N` or `G`; the picker says which it uses).
+- **Picks** (`picks.csv`), one row per station and phase, written by the picker:
   `phase, network, station, channel, units, start, duration, shift, freqmin, freqmax, iter_max, interpolate,
-  window_start, window_end, filter_mode`. The picker writes this file. `units` is `velocity` or `acceleration`
-  (integrated to velocity). `start` and `duration` give the ASTF support on the lag axis, where 0 means the
-  target and EGF records are aligned on their origin times. A table written by bayes2mt 0.1 is converted once
-  with `pld.upgrade_picks(path, waveform_dir)`.
+  window_start, window_end, filter_mode`.
+  - `units` is `velocity` or `acceleration` (integrated to velocity).
+  - `start` and `duration` give the ASTF support on the lag axis, where 0 means the target and EGF records are
+    aligned on their origin times; `shift` moves the EGF window.
+  - `window_start`, `window_end`: the window that is deconvolved, in seconds from the arrival (default −0.5 s to
+    0.5 s for P, to 1.0 s for S and SmS). The support must fit on the lag axis it gives, about ± half its length.
+  - `freqmin`, `freqmax`, `filter_mode`: `highpass` at `freqmin`, `bandpass` from `freqmin` to `freqmax`, or
+    `auto` (high-pass when `freqmax` is at or above the Nyquist frequency, band-pass otherwise). The filter is
+    applied to the whole record before cutting, identically to target and EGF.
+  - A table written by bayes2mt 0.1 is converted once with `pld.upgrade_picks(path, waveform_dir)` (see
+    `CHANGELOG.md`).
 - **Duration table** (`tauc_table.csv`), the input of the inversion:
   `code, latitude, longitude, azimuth, vr, tauc, phase, Used, t1, toa`.
   - Only ASTFs with VR ≥ 70 % are kept.
-  - Take-off angles use a southern Korean Peninsula model by default. For another region, pass
-    `model=geometry.taup_model("your_model.nd")`.
+  - `t1` is the onset of the ASTF (the travel-time difference between target and EGF), `toa` the take-off angle.
 - **Priors and proposal widths** (`bayesian.Priors`): the defaults allow τc from 10 ms to 0.8 s. With them,
   all 41 earthquakes of Seo et al. (2026), Mw 2.4–4.2, converge in the default run (R-hat < 1.01). For larger
   events, widen the bounds; for any event, check that the posterior of τc does not pile up at a bound. The
   settings of each event of the paper are in its archive (`manuscript/sdm_paper/data/event_settings.csv`).
 
-### Configurable extraction and display windows
-
-`pld.Pick` accepts optional `window_start` and `window_end` (seconds from the target arrival),
-plus `filter_mode="bandpass"`, `"highpass"`, or `"auto"` (the legacy behavior). For example,
-`Pick(..., window_start=-1, window_end=3, freqmin=1, freqmax=20, filter_mode="bandpass")`
-uses the same 1–20 Hz filter and arrival-relative cut on both origin-referenced records.
-These fields are saved in `picks.csv` and are honored by batch ASTF retrieval. Older CSVs retain
-all their original defaults.
-
-`PLDPicker(..., display_window=(-3, 12), duration_range=(0.04, 2.0), duration_step=0.02)`
-provides longer visual context and support scans. Cut start/end, Plot start/end, Scan max and
-filter mode are editable in the widget. The shaded pair-plot region is the extraction window;
-context changes do not alter the deconvolution. Pick/curve/reconstruction axes follow the chosen
-windows. Extraction lengths must permit the requested ASTF support; direct P windows should be
-checked for contamination by the following S arrival.
+For larger events, `pld.suggest_settings(mw, dt, phase)` gives the starting values the picker uses (support,
+scan of supports, cut window, filter); `PLDPicker` takes them one phase at a time, e.g.
+`PLDPicker(folder, "S", mw=5.1, display_window=(-3, 12))`.
 
 ## Units and conventions
 
@@ -141,10 +205,11 @@ If you use bayes2mt, please cite
 
 > Seo, M.-S., Han, S., Kim, W.-Y., & Kim, Y. (2026). Rupture properties, source scaling, and directivity of
 > small intraplate earthquakes: insights from a dense seismic network and Moho-reflected phases in the southern
-> Korean Peninsula. *Journal of Geophysical Research: Solid Earth* (under review).
+> Korean Peninsula. *Journal of Geophysical Research: Solid Earth*, 131(12), e2026JB034736.
+> https://doi.org/10.1029/2026JB034736
 
-together with the methods and software below that your work relies on. The data and scripts of the paper, with this
-version of bayes2mt, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10.5281/zenodo.24281983).
+together with the methods and software below that your work relies on. The data and scripts of the paper, with
+bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10.5281/zenodo.24281983).
 
 ### Methods
 
