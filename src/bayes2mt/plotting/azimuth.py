@@ -84,7 +84,7 @@ def plot_astfs_by_azimuth(panels, highlight=None, scale=0.7, xlim=None, titles=P
     xlim
         Time range [s]; default: every support and onset (``time_limits``).
     titles
-        (title, colour) per panel.
+        (title, color) per panel.
 
     Returns
     -------

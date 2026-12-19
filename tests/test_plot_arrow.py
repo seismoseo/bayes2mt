@@ -24,7 +24,7 @@ def _extent(lc, dir_ratio, rake):
 def test_arrow_length_and_width(lc, dir_ratio, rake):
     lo, hi, wide = _extent(lc, dir_ratio, rake)
     assert hi - lo == pytest.approx(dir_ratio * lc, rel=1e-6)       # tip to tail = |v0| tau_c
-    assert lo == pytest.approx(-hi, rel=1e-6)                        # centred on the centroid
+    assert lo == pytest.approx(-hi, rel=1e-6)                        # centered on the centroid
     assert wide == pytest.approx(3 * ARROW_WIDTH * lc, rel=1e-6)     # head width proportional to Lc
 
 

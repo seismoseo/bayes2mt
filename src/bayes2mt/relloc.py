@@ -2,7 +2,7 @@
 onset times.
 
 With origin-time alignment, the ASTF onset t1 at a station is the differential
-travel time.  For a target offset by L metres in the direction
+travel time.  For a target offset by L meters in the direction
 (azimuth phi, angle delta from vertical down) from the EGF, a ray with
 take-off direction (az, toa) gives
 
@@ -14,7 +14,7 @@ searches a coarse grid (phi, delta every 5 deg, t0 every 10 ms, L every 10 m)
 and then a fine grid (0.1 deg, 1 ms, 1 m) in a box of one coarse step around
 the best coarse point.  t0 trades off with the vertical part of the offset, so
 the 10-ms coarse step can move the coarse delta by more than 5 deg; while the
-best fine point lies on the box edge, the box is centred on that point and
+best fine point lies on the box edge, the box is centered on that point and
 searched again.  The misfit for all (t0, L) pairs of a given direction is
 evaluated at once from sufficient statistics, so the grids take seconds.
 """
@@ -95,7 +95,7 @@ def locate(table, vp=3600 * 1.73, vs=3600.0, refinement="minimum", max_boxes=50)
 
         - "minimum" (default): the point with the smallest misfit.  The fine
           box spans one coarse step (+-5 deg, +-10 ms, +-10 m); while its best
-          point lies on the box edge, the box is centred on that point and
+          point lies on the box edge, the box is centered on that point and
           searched again with the same steps (at most ``max_boxes`` boxes), so
           the minimum returned lies inside its box.  The line is reported with
           L > 0, dip 0-180 deg and azimuth 0-360 deg.  (Until 18 December 2026

@@ -32,7 +32,7 @@ def test_minimum_lies_inside_its_box_on_demo_table():
 
 
 @pytest.mark.parametrize("truth", [(109.2, 83.5, -0.043, 75.0), (57.8, 155.8, -0.024, 65.0)])
-def test_recentred_search_reaches_a_minimum_outside_the_first_box(truth):
+def test_recentered_search_reaches_a_minimum_outside_the_first_box(truth):
     tab = io.read_tauc_table(DEMO / "tauc_table.csv")
     v = np.where(tab["phase"] == "P", VP, VS)
     tab["t1"] = relloc.predict_onsets(*truth, tab["azimuth"], tab["toa"], v)    # noise-free onsets, truth on the fine lattice

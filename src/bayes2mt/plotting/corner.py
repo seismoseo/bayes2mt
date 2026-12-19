@@ -89,7 +89,7 @@ def _edge_room(label, width_pt, gap_pt, size, width=None):
 
 def _ticks(lo, hi, width_pt, size=22, gap_pt=None):
     """Major ticks (steps 1, 2, 2.5, 5 x 10^k) whose labels fit side by side
-    in a panel ``width_pt`` wide and do not reach into the neighbouring
+    in a panel ``width_pt`` wide and do not reach into the neighboring
     panels (``gap_pt`` apart): the range is padded so that an edge label
     stays clear, and widened outward to the nearest ticks if fewer than two
     fall inside.  Among the steps that fit with the range grown by at most
@@ -193,7 +193,7 @@ def _center_circular(x, period):
 
 
 def pearson_matrix(samples, panels):
-    """Pearson r between all panel parameters (angles circular-centred)."""
+    """Pearson r between all panel parameters (angles circular-centered)."""
     data = []
     for p in panels:
         x = _values(p, samples)

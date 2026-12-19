@@ -138,7 +138,7 @@ ARROW_WIDTH = 0.04   # arrow shaft width as a fraction of its ellipse's Lc (head
 
 
 def _directivity_arrow(ax, lc, dir_ratio, rake, **kw):
-    """Centroid-directivity arrow of one model, centred on the centroid and
+    """Centroid-directivity arrow of one model, centered on the centroid and
     pointing along theta^v0 (``rake``, deg).  Its full length, head included,
     is |v0| tau_c = dir_ratio x Lc; its width scales with the ellipse's Lc, so
     the arrow keeps its proportions from 20 m to 2 km sources.  The head is at
@@ -163,7 +163,7 @@ def plot_ellipses(ax, best, samples, indices, extent=None):
     hairlines, PDF viewers widen them to one pixel and they look nearly black.
 
     ``best`` and ``samples`` are outputs of ``moments.physical``.  Ellipse
-    semi-axes are Lc and Wc rotated by theta^Lc; arrows are centred on the
+    semi-axes are Lc and Wc rotated by theta^Lc; arrows are centered on the
     centroid, point along theta^v0, are |v0| tau_c long (head included) and
     are as wide as ``ARROW_WIDTH`` x their own ellipse's Lc.  The y axis
     points up-dip, so tick labels are negated to read 'along dip' downward.
@@ -198,7 +198,7 @@ def plot_ellipses(ax, best, samples, indices, extent=None):
 
 
 def plot_durations(ax, azimuth, phase, observed, predicted, phases, ymax=None):
-    """Panels (c, d): observed (coloured) and predicted (black) apparent
+    """Panels (c, d): observed (colored) and predicted (black) apparent
     durations versus station azimuth for the listed ``phases``.  ``ymax`` [s]
     is the top of the axis (default: 1.15 x the largest duration, rounded up;
     the ticks are then chosen automatically)."""

@@ -49,7 +49,7 @@ def pair_folder(tmp_path, delay_s=0.05, sr=100.0, channel="HH"):
 
 
 def test_astf_onset_carries_the_differential_time(tmp_path):
-    """With origin-time alignment, a target arriving 0.05 s later than the EGF gives an ASTF centred at +0.05 s."""
+    """With origin-time alignment, a target arriving 0.05 s later than the EGF gives an ASTF centered at +0.05 s."""
     d = pair_folder(tmp_path, delay_s=0.05)
     p = pld.Pick("TEST", "P", "HH", start=-0.1, duration=0.3, freqmin=1.0, freqmax=40.0, filter_mode="bandpass",
                  iter_max=300)

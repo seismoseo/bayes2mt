@@ -28,7 +28,7 @@ ASTF_LAYOUT = {
 
 # ----------------------------------------------------------------- tables
 def read_tauc_table(path):
-    """Read a duration (tau_c) table and normalise its columns.
+    """Read a duration (tau_c) table and normalize its columns.
 
     Columns: code, latitude, longitude, azimuth [deg], vr [%], tauc [s],
     phase (P, S or SmS), Used, t1 [s] (ASTF onset: the sample before the first
@@ -65,7 +65,7 @@ class ASTF:
         Time axis [s] (the lag axis: 0 = target and EGF aligned on their
         origin times).
     f
-        ASTF samples (non-negative, not normalised).
+        ASTF samples (non-negative, not normalized).
     vr
         Variance reduction of the waveform reconstruction [%].
     code

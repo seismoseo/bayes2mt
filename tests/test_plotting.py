@@ -28,7 +28,7 @@ def test_auto_panel_ticks_fit_and_stay_inside():
             assert lo < hi and 2 <= len(p.major) <= 5
             assert all(lo <= v <= hi for v in p.major), (p.key, p.limits, p.major)
             assert len(set(p.ticklabels)) == len(p.ticklabels), (p.key, p.ticklabels)
-            if not p.log:                      # neighbouring labels do not overlap
+            if not p.log:                      # neighboring labels do not overlap
                 step_pt = (p.major[1] - p.major[0]) / (hi - lo) * width_pt
                 assert step_pt >= max(corner._label_width(t, 22) for t in p.ticklabels), p.key
 

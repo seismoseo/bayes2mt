@@ -115,7 +115,7 @@ def _weighted_distance_sums():
 
 
 def medoid_index(m2, standardize=True):
-    """Exact medoid: the sample minimising the summed Euclidean distance to
+    """Exact medoid: the sample minimizing the summed Euclidean distance to
     all other samples, in z-scored moment space.
 
     MCMC ensembles repeat a state every time a proposal is rejected, so the

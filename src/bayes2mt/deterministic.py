@@ -1,7 +1,7 @@
 """Deterministic second-degree-moment inversion as a semidefinite program
 (McGuire, 2004), solved with CVXPY.
 
-    minimise   || G m - b ||_2^2 ,   b = (tau_c / 2)^2
+    minimize   || G m - b ||_2^2 ,   b = (tau_c / 2)^2
     subject to X = [[mu02, mu11^T], [mu11, mu20]]  positive semidefinite,
                mu02 <= 2 max(b)
 

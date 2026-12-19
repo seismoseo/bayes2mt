@@ -406,7 +406,7 @@ def write_picks(picks, path):
 def upgrade_picks(path, waveform_dir, acceleration_channels=("HG",)):
     """Convert, once and in place, a picks table written by bayes2mt 0.1.
 
-    bayes2mt 0.1 labelled the ASTF lag axis one sample early, and it integrated
+    bayes2mt 0.1 labeled the ASTF lag axis one sample early, and it integrated
     a record when its channel was named "HG".  This function
 
     - adds one sample interval to every support ``start``, so each pick gives
