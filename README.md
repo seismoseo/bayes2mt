@@ -228,7 +228,7 @@ bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10
 | Second-degree moments from apparent durations | `geometry`, `moments` | [Backus (1977)](https://doi.org/10.1111/j.1365-246X.1977.tb04187.x); [Silver (1983)](https://doi.org/10.1785/BSSA07306A1499); [McGuire (2004)](https://doi.org/10.1785/0120030091) |
 | ASTFs by EGF deconvolution (projected Landweber) | `pld` | [Mori & Frankel (1990)](https://pubs.usgs.gov/publication/70016082); [Bertero et al. (1997)](https://doi.org/10.1088/0266-5611/13/2/017); [Lanza et al. (1999)](https://doi.org/10.1046/j.1365-246x.1999.00809.x) |
 | Deterministic inversion (semidefinite program) | `deterministic` | [McGuire (2004)](https://doi.org/10.1785/0120030091); [McGuire (2017)](https://doi.org/10.1785/0220160170) |
-| Bayesian inversion: Cholesky parameterization | `bayesian` | [Atterholt & Ross (2022)](https://doi.org/10.1029/2021JB023780) |
+| Bayesian inversion: Cholesky parameterization | `bayesian` | [Atterholt & Ross (2022)](https://doi.org/10.1029/2021JB023780); [Guo et al. (2025)](https://doi.org/10.1785/0220240078) |
 | Bayesian inversion: sampled data noise (hierarchical) | `bayesian` | [Malinverno & Briggs (2004)](https://doi.org/10.1190/1.1778243) |
 | Representative model (medoid) | `moments` | [Mills et al. (2025)](https://doi.org/10.1029/2024JH000472) |
 | Stress drop of an elliptical crack | `stressdrop` | [Eshelby (1957)](https://doi.org/10.1098/rspa.1957.0133); [McGuire & Kaneko (2018)](https://doi.org/10.1093/gji/ggy201) |
@@ -259,6 +259,7 @@ bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10
 - Crotwell, H. P., Owens, T. J., & Ritsema, J. (1999). The TauP Toolkit: Flexible seismic travel-time and ray-path utilities. *Seismological Research Letters*, 70(2), 154–160. https://doi.org/10.1785/gssrl.70.2.154
 - Diamond, S., & Boyd, S. (2016). CVXPY: A Python-embedded modeling language for convex optimization. *Journal of Machine Learning Research*, 17(83), 1–5. https://jmlr.org/papers/v17/15-408.html
 - Eshelby, J. D. (1957). The determination of the elastic field of an ellipsoidal inclusion, and related problems. *Proceedings of the Royal Society of London. Series A*, 241(1226), 376–396. https://doi.org/10.1098/rspa.1957.0133
+- Guo, H., Atterholt, J. W., McGuire, J. J., & Thurber, C. (2025). Evidence for low effective stress within the crust of the subducted Gorda plate from the 2022 December Mw 6.4 Ferndale earthquake sequence. *Seismological Research Letters*, 96(3), 1504–1520. https://doi.org/10.1785/0220240078
 - Harris, C. R., Millman, K. J., van der Walt, S. J., et al. (2020). Array programming with NumPy. *Nature*, 585(7825), 357–362. https://doi.org/10.1038/s41586-020-2649-2
 - Hunter, J. D. (2007). Matplotlib: A 2D graphics environment. *Computing in Science & Engineering*, 9(3), 90–95. https://doi.org/10.1109/MCSE.2007.55
 - Kim, S. J., & Kim, S. G. (1983). A study on the crustal structure of South Korea by using seismic waves. *Economic and Environmental Geology*, 16(1), 51–61.

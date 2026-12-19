@@ -1,11 +1,11 @@
-"""Second-degree moments: parameterisation, physical conversion, ensemble
+"""Second-degree moments: parameterization, physical conversion, ensemble
 statistics (medoid, highest-density intervals).
 
 The six independent moments are ordered
     m2 = [mu02, mu11_x, mu11_y, mu20_xx, mu20_xy, mu20_yy]
 with x along strike and y down dip (time in s, space in km).
 
-Sampling parameterisation (Atterholt & Ross, 2022).  The 3x3 moment matrix
+Sampling parameterization (Atterholt & Ross, 2022).  The 3x3 moment matrix
 X = [[mu02, mu11^T], [mu11, mu20]] is written as X = L L^T with
     L = [[10**x0,       0,       0],
          [x1,      10**x3,       0],
@@ -23,7 +23,7 @@ import numpy as np
 PHYSICAL_KEYS = ["tauc", "Lc", "Wc", "vx", "vy", "v0", "rake", "angle", "dir_ratio"]
 
 
-# ------------------------------------------------------------ parameterisation
+# ------------------------------------------------------------ parameterization
 def cholesky_to_m2(x):
     """Moments from Cholesky parameters; ``x`` is (6,) or (N, 6)."""
     x = np.asarray(x, float)

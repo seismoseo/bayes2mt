@@ -11,7 +11,7 @@ geometry       take-off angles, slowness matrix, azimuthal coverage
 relloc         target-EGF relative location from ASTF onsets
 deterministic  semidefinite-program inversion (CVXPY)
 bayesian       hierarchical Bayesian inversion (BayesBay)
-moments        Cholesky parameterisation, physical parameters, medoid, HDI
+moments        Cholesky parameterization, physical parameters, medoid, HDI
 stressdrop     elliptical-crack stress drop
 synthetic      kinematic synthetic ASTFs and durations
 plotting       figures

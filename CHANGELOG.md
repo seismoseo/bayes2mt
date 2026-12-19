@@ -33,6 +33,7 @@
 - Documentation site (MkDocs, for Read the Docs: `mkdocs.yml`, `docs/`) with a user guide, the example, the API
   reference and troubleshooting; a PDF tutorial (`docs/tutorial/`). README, documentation and tutorial figures come
   from the executed example notebooks (`docs/make_figures.py`).
+- References: Guo et al. (2025) beside Atterholt & Ross (2022) for the Bayesian inversion.
 - Error messages about the cut window name the station, the phase and the numbers, in the picker's terms.
 
 ### Fixed
