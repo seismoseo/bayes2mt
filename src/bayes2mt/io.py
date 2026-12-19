@@ -59,11 +59,19 @@ def read_tauc_table(path):
 class ASTF:
     """One apparent source time function.
 
-    t    : time axis [s], relative to the origin-time-aligned reference
-    f    : ASTF samples (non-negative, not normalised)
-    vr   : variance reduction of the waveform reconstruction [%]
-    code : station code
-    phase: "P", "S" or "SmS"
+    Attributes
+    ----------
+    t
+        Time axis [s] (the lag axis: 0 = target and EGF aligned on their
+        origin times).
+    f
+        ASTF samples (non-negative, not normalised).
+    vr
+        Variance reduction of the waveform reconstruction [%].
+    code
+        Station code.
+    phase
+        "P", "S" or "SmS".
     """
     t: np.ndarray
     f: np.ndarray
@@ -110,9 +118,14 @@ def load_event_astfs(astf_dir, phase):
 class Ensemble:
     """Posterior ensemble written by BayesBay (``get_results`` concatenated).
 
-    x     : (N, 6) sampled Cholesky parameters m0..m5
-    std   : (N,) sampled data-noise standard deviation [s] (hierarchical)
-    dpred : (N, Ndata) predicted durations, if saved
+    Attributes
+    ----------
+    x
+        (N, 6) sampled Cholesky parameters m0..m5.
+    std
+        (N,) sampled data-noise standard deviation [s] (hierarchical).
+    dpred
+        (N, Ndata) predicted durations, if saved.
     """
     x: np.ndarray
     std: np.ndarray | None = None

@@ -28,16 +28,24 @@ from .style import use_style
 class Panel:
     """One parameter of the corner plot.
 
-    key     key in the samples dict (``moments.physical`` names, plus
-            "stress_drop" in MPa)
-    label   axis label
-    limits  axis range (also the 2-D histogram range)
+    Attributes
+    ----------
+    key
+        Key in the samples dict (``moments.physical`` names, plus
+        "stress_drop" in MPa).
+    label
+        Axis label.
+    limits
+        Axis range (also the 2-D histogram range).
     major, minor, ticklabels
-            tick positions and optional labels
-    period  360 or 180 for angles (circular HDI and centring), else None
-    log     plot log10 of the samples (stress drop)
-    center  for angles: unwrap the samples to center +- period/2 (and use an
-            ordinary HDI); None keeps them in [0, period)
+        Tick positions and optional labels.
+    period
+        360 or 180 for angles (circular HDI and centring), else None.
+    log
+        Plot log10 of the samples (stress drop).
+    center
+        For angles: unwrap the samples to center +- period/2 (and use an
+        ordinary HDI); None keeps them in [0, period).
     """
     key: str
     label: str
@@ -224,12 +232,20 @@ def plot_marginal(ax, x, panel, map_value, medoid_value, prob=0.95):
 def plot_corner(samples, map_model, medoid_model, panels=None, bins=90, dpi=150):
     """Corner plot of the posterior (the style of Fig. 5 of Seo et al., 2026).
 
-    samples       dict of per-sample arrays (``moments.physical`` keys and
-                  "stress_drop" [MPa])
+    Parameters
+    ----------
+    samples
+        Dict of per-sample arrays (``moments.physical`` keys and "stress_drop"
+        [MPa]).
     map_model, medoid_model
-                  dicts with the same keys for the two reference models
-    panels        list of ``Panel`` (default: ``auto_panels(samples)``)
-    Returns (fig, axes) with axes an (n, n) array.
+        Dicts with the same keys for the two reference models.
+    panels
+        List of ``Panel`` (default: ``auto_panels(samples)``).
+
+    Returns
+    -------
+    fig, axes
+        The figure, and its axes as an (n, n) array.
     """
     use_style()
     panels = auto_panels(samples) if panels is None else panels

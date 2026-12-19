@@ -20,10 +20,16 @@ from .pld import characteristic_duration, normalize_area
 class Rupture:
     """Kinematic rupture on a fault plane (strike, dip in degrees).
 
-    semi_strike, semi_dip : semi-axes of the slipping ellipse [km]
-    hypocenter            : (along strike, up dip) from the ellipse center [km]
-    rupture_speed         : [km/s]
-    rise_time             : base of the triangular slip-rate function [s]
+    Attributes
+    ----------
+    semi_strike, semi_dip
+        Semi-axes of the slipping ellipse [km].
+    hypocenter
+        (along strike, up dip) from the ellipse center [km].
+    rupture_speed
+        Rupture speed [km/s].
+    rise_time
+        Base of the triangular slip-rate function [s].
     """
     strike: float
     dip: float

@@ -84,22 +84,31 @@ def locate(table, vp=3600 * 1.73, vs=3600.0, refinement="minimum", max_boxes=50)
     """Grid-search the target-EGF offset from a duration table with columns
     ``t1``, ``azimuth``, ``toa`` and ``phase`` (SmS uses the S speed).
 
-    refinement : which point of the fine grid is returned.
-                 "minimum" (default): the point with the smallest misfit.  The
-                 fine box spans one coarse step (+-5 deg, +-10 ms, +-10 m); while
-                 its best point lies on the box edge, the box is centred on that
-                 point and searched again with the same steps (at most
-                 ``max_boxes`` boxes), so the minimum returned lies inside its
-                 box.  The line is reported with L > 0, dip 0-180 deg and
-                 azimuth 0-360 deg.  (Until 18 December 2026 one box was
-                 searched, and its best point could lie on the box edge.)
-                 "last": the last point, in grid order, of the first box whose
-                 misfit is below that of the coarse optimum (the rule used by
-                 Seo et al., 2026; one box).
-                 If no fine-grid point improves on the coarse optimum, the
-                 coarse optimum is returned.
-    max_boxes : "minimum" only; RuntimeError if the best point is still on the
-                edge of the last box.
+    Parameters
+    ----------
+    table
+        Duration table.
+    vp, vs
+        P and S speeds at the source [m/s].
+    refinement
+        Which point of the fine grid is returned.
+
+        - "minimum" (default): the point with the smallest misfit.  The fine
+          box spans one coarse step (+-5 deg, +-10 ms, +-10 m); while its best
+          point lies on the box edge, the box is centred on that point and
+          searched again with the same steps (at most ``max_boxes`` boxes), so
+          the minimum returned lies inside its box.  The line is reported with
+          L > 0, dip 0-180 deg and azimuth 0-360 deg.  (Until 18 December 2026
+          one box was searched, and its best point could lie on the box edge.)
+        - "last": the last point, in grid order, of the first box whose misfit
+          is below that of the coarse optimum (the rule used by Seo et al.,
+          2026; one box).
+
+        If no fine-grid point improves on the coarse optimum, the coarse
+        optimum is returned.
+    max_boxes
+        "minimum" only; RuntimeError if the best point is still on the edge of
+        the last box.
     """
     if refinement not in ("minimum", "last"):
         raise ValueError("refinement must be 'minimum' or 'last'")

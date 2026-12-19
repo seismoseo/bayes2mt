@@ -70,16 +70,25 @@ def time_limits(panels, margin=0.02, step=0.05):
 def plot_astfs_by_azimuth(panels, highlight=None, scale=0.7, xlim=None, titles=PANELS):
     """ASTFs sorted by azimuth, one panel per phase.
 
-    panels   : (astfs, azimuths [deg], onsets [s]) per panel, by default for
-               direct P, direct S and SmS; ``astfs`` are ``io.ASTF`` objects
-               (already quality-controlled), ``onsets`` the predicted onset
-               times (``relloc.predict_onsets``)
-    highlight: station drawn with a thick line and a red label (optional)
-    scale    : height [deg of azimuth] of a unit-area ASTF per second
-    xlim     : time range [s]; default: every support and onset (``time_limits``)
-    titles   : (title, colour) per panel
+    Parameters
+    ----------
+    panels
+        (astfs, azimuths [deg], onsets [s]) per panel, by default for direct P,
+        direct S and SmS; ``astfs`` are ``io.ASTF`` objects (already
+        quality-controlled), ``onsets`` the predicted onset times
+        (``relloc.predict_onsets``).
+    highlight
+        Station drawn with a thick line and a red label (optional).
+    scale
+        Height [deg of azimuth] of a unit-area ASTF per second.
+    xlim
+        Time range [s]; default: every support and onset (``time_limits``).
+    titles
+        (title, colour) per panel.
 
-    Returns (fig, axes).
+    Returns
+    -------
+    fig, axes
     """
     use_style()
     xlim = time_limits(panels) if xlim is None else xlim

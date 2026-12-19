@@ -50,15 +50,16 @@ def physical(m2):
     """Rupture parameters from moments; ``m2`` is (6,) or (N, 6).
 
     Returns a dict of arrays (scalars for a single model):
-      tauc      characteristic duration 2 sqrt(mu02) [s]
-      Lc, Wc    characteristic length / width 2 sqrt(eigenvalues of mu20) [m]
-      vx, vy    centroid velocity mu11 / mu02, along strike / down dip [km/s]
-      v0        |v0| [m/s]
-      rake      direction of v0, deg counter-clockwise from strike with
-                up-dip at 90 deg (theta^v0), 0-360
-      angle     direction of the major axis, same convention, 0-180
-                (theta^Lc; an axis, so defined modulo 180)
-      dir_ratio directivity ratio |v0| / (Lc / tauc)
+
+    - ``tauc``: characteristic duration 2 sqrt(mu02) [s];
+    - ``Lc``, ``Wc``: characteristic length and width, 2 sqrt(eigenvalues of mu20) [m];
+    - ``vx``, ``vy``: centroid velocity mu11 / mu02, along strike and down dip [km/s];
+    - ``v0``: |v0| [m/s];
+    - ``rake``: direction of v0, deg counter-clockwise from strike with up-dip
+      at 90 deg (theta^v0), 0-360;
+    - ``angle``: direction of the major axis, same convention, 0-180
+      (theta^Lc; an axis, so defined modulo 180);
+    - ``dir_ratio``: directivity ratio |v0| / (Lc / tauc).
 
     The eigen-decomposition of the 2x2 spatial block is done in closed form
     rather than by an SVD per sample; values agree with the SVD to rounding.

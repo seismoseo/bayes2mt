@@ -1,11 +1,11 @@
 """Waveform folders: build one from ObsPy streams, or check one made by hand.
 
-A waveform folder holds the records of one target event and one EGF event::
+A waveform folder holds the records of one target event and one EGF event:
 
     <folder>/
-        Main/<origin>.<net>.<sta>.<channel><component>.sac    target event
-        EGF/<origin>.<net>.<sta>.<channel><component>.sac     EGF event
-        event.json                                           hypocenter and magnitude (optional)
+        Main/<origin>.<net>.<sta>.<channel><component>.sac   target
+        EGF/<origin>.<net>.<sta>.<channel><component>.sac    EGF
+        event.json                                          hypocenter, magnitude
 
 - Component ``Z`` (vertical) is used for P, ``T`` (transverse) for S and SmS.
 - The SAC reference time of each file is the origin time of its own event.
@@ -13,8 +13,8 @@ A waveform folder holds the records of one target event and one EGF event::
   ``a`` of the Z file (P), ``t0`` of the T file (S) and ``a`` of the T file (SmS,
   optional).  The same times cut the EGF records (origin-time alignment).
 
-:func:`write_pair_folder` writes such a folder from ObsPy streams and
-:func:`check_folder` lists what is missing in an existing one.
+``write_pair_folder`` writes such a folder from ObsPy streams and
+``check_folder`` lists what is missing in an existing one.
 """
 from __future__ import annotations
 
@@ -108,9 +108,17 @@ def _coordinates(stations):
 def predicted_arrivals(hypocenter, coordinates, model=None):
     """First P, first S and SmS times [s after the origin] from TauP, one row per station.
 
-    ``coordinates``: {(network, station): (latitude, longitude)}; ``model``:
-    TauP model or ``.nd`` file (default ``geometry.taup_model()``, southern
-    Korea).  SmS is kept only when it arrives at least 0.3 s after S.
+    SmS is kept only when it arrives at least 0.3 s after S.
+
+    Parameters
+    ----------
+    hypocenter
+        (latitude, longitude, depth_km) of the event.
+    coordinates
+        {(network, station): (latitude, longitude)}.
+    model
+        TauP model or ``.nd`` file (default ``geometry.taup_model()``, southern
+        Korea).
     """
     from .config import TAUP_PHASES
     from .geometry import taup_model
@@ -159,26 +167,43 @@ def write_pair_folder(folder, target, egf, target_origin, egf_origin, hypocenter
                       model=None, window=(-30.0, 90.0), mw=None):
     """Write a waveform folder (see the module help) from ObsPy streams.
 
-    target, egf   : Streams of the two events with the instrument response
-                    removed (velocity or acceleration), three components per
-                    station: Z with N/E, with 1/2 (``stations`` must then be an
-                    Inventory with orientations) or with R/T
-    target_origin, egf_origin : origin times (``UTCDateTime`` or ISO strings),
-                    rounded to the millisecond as SAC stores them
-    hypocenter    : (latitude, longitude, depth_km) of the target
-    stations      : ObsPy Inventory, or a table with columns network, station,
-                    latitude, longitude
-    arrivals      : table with columns network, station, P, S and optionally
-                    SmS [s after the target origin], e.g. analyst picks; missing
-                    stations or values are predicted with TauP (``model``)
-    model         : TauP model or ``.nd`` file for predicted arrivals and
-                    take-off angles (default: southern Korea)
-    window        : seconds around each origin kept in the files
-    mw            : target magnitude, written to ``event.json``
-
     A station is written when both events have its records on the same channel
-    and at the same sampling rate.  Returns one row per station with the times
-    written, where they came from and why a station or component was left out.
+    and at the same sampling rate.
+
+    Parameters
+    ----------
+    folder
+        The folder to write.
+    target, egf
+        Streams of the two events with the instrument response removed
+        (velocity or acceleration), three components per station: Z with N/E,
+        with 1/2 (``stations`` must then be an Inventory with orientations) or
+        with R/T.
+    target_origin, egf_origin
+        Origin times (``UTCDateTime`` or ISO strings), rounded to the
+        millisecond as SAC stores them.
+    hypocenter
+        (latitude, longitude, depth_km) of the target.
+    stations
+        ObsPy Inventory, or a table with columns network, station, latitude,
+        longitude.
+    arrivals
+        Table with columns network, station, P, S and optionally SmS [s after
+        the target origin], e.g. analyst picks; missing stations or values are
+        predicted with TauP (``model``).
+    model
+        TauP model or ``.nd`` file for predicted arrivals and take-off angles
+        (default: southern Korea).
+    window
+        Seconds around each origin kept in the files.
+    mw
+        Target magnitude, written to ``event.json``.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per station: the times written, where they came from, and why
+        a station or component was left out.
     """
     from obspy import UTCDateTime
     from obspy.geodetics import gps2dist_azimuth

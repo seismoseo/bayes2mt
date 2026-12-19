@@ -3,11 +3,11 @@
 For each station, set the ASTF support (``start, duration``) and the EGF
 ``shift``, inspect the duration-misfit trade-off curve (full and zoomed), the
 ASTF, the target and EGF windows and the waveform reconstruction, then accept
-or reject.  :class:`PLDPicker` does this for one phase and records every
+or reject.  ``PLDPicker`` does this for one phase and records every
 choice in a picks table so the result can be re-run exactly
-(:func:`pld.retrieve_from_picks`); :class:`EventPicker` puts all phases of one
+(``pld.retrieve_from_picks``); ``EventPicker`` puts all phases of one
 event, with one or more EGFs, in one widget, with starting values scaled to
-the magnitude and one table for the inversion::
+the magnitude and one table for the inversion:
 
     from bayes2mt.interactive import EventPicker
     EventPicker("my_event", "my_event_astf")      # in a notebook cell
@@ -134,43 +134,50 @@ class PLDPicker:
     """Station-by-station PLD with live diagnostics.
 
     For all phases of an event and several EGFs in one widget, use
-    :class:`EventPicker`.
+    ``EventPicker``.
 
     Parameters
     ----------
-    waveform_dir : folder with ``Main/`` and ``EGF/`` SAC files of one event
-                   (see :mod:`bayes2mt.prepare`)
-    phase        : "P", "S" or "SmS"
-    mw           : target magnitude: starting values, slider ranges, support
-                   scan and plot window from :func:`pld.suggest_settings`
-                   (arguments given explicitly take precedence); without it
-                   the values of the Mw 3.4 example are used
-    picks        : starting values, a picks CSV (any phases) or a list of
-                   :class:`pld.Pick`; stations without a pick start from
-                   ``defaults``.
-    output_dir   : where accepted ASTFs are written (``P/``, ``S/direct/``,
-                   ``S/moho/``, see ``io.ASTF_LAYOUT``) and ``picks.csv`` is
-                   kept up to date; ``None`` keeps results in memory only.
-                   Stations already accepted there (pick + pickle) are restored.
-    stations     : optional subset of station codes
-    evla, evlo, evdp : hypocenter (deg, deg, km), needed for the duration
-                   table (azimuth from the hypocenter, take-off angles)
-    defaults     : overrides of :data:`DEFAULT_PICK` (any :class:`pld.Pick`
-                   setting, e.g. ``window_end`` or ``freqmin``)
-    display_window : (from, to) [s from the arrival] of the record panel
-    duration_range, duration_step : support durations [s] of the trade-off
-                   curve (default 0.02 to 0.40 s in steps of one sample)
-    slider_ranges: overrides of :data:`SLIDERS` (``start``, ``duration``,
-                   ``shift``: (min, max) [s]); start and duration are further
-                   kept inside the window's lag axis (:func:`pld.lag_axis_limits`)
-    astf_window  : (from, to) [s] of the ASTF panel; ``None`` follows the
-                   support (the panel ends just after it)
-    acceleration_channels : channel codes whose records are acceleration
-                   (integrated to velocity), e.g. ``("HG",)``; picks of other
-                   channels start as velocity.  Saved picks keep their units.
-    model        : velocity model for the take-off angles of the duration
-                   table ("Save table"): a TauP model or the path of a ``.nd``
-                   file; default ``geometry.taup_model()`` (southern Korea)
+    waveform_dir
+        Folder with ``Main/`` and ``EGF/`` SAC files of one event (see ``bayes2mt.prepare``).
+    phase
+        "P", "S" or "SmS".
+    mw
+        Target magnitude: starting values, slider ranges, support scan and plot window from
+        ``pld.suggest_settings`` (arguments given explicitly take precedence); without it the
+        values of the Mw 3.4 example are used.
+    picks
+        Starting values, a picks CSV (any phases) or a list of ``pld.Pick``; stations without
+        a pick start from ``defaults``.
+    output_dir
+        Where accepted ASTFs are written (``P/``, ``S/direct/``, ``S/moho/``, see
+        ``io.ASTF_LAYOUT``) and ``picks.csv`` is kept up to date; ``None`` keeps results in memory
+        only. Stations already accepted there (pick + pickle) are restored.
+    stations
+        Optional subset of station codes.
+    evla, evlo, evdp
+        Hypocenter (deg, deg, km), needed for the duration table (azimuth from the hypocenter,
+        take-off angles).
+    defaults
+        Overrides of ``DEFAULT_PICK`` (any ``pld.Pick`` setting, e.g. ``window_end`` or
+        ``freqmin``).
+    display_window
+        (from, to) [s from the arrival] of the record panel.
+    duration_range, duration_step
+        Support durations [s] of the trade-off curve (default 0.02 to 0.40 s in steps of one
+        sample).
+    slider_ranges
+        Overrides of ``SLIDERS`` (``start``, ``duration``, ``shift``: (min, max) [s]); start
+        and duration are further kept inside the window's lag axis (``pld.lag_axis_limits``).
+    astf_window
+        (from, to) [s] of the ASTF panel; ``None`` follows the support (the panel ends just after
+        it).
+    acceleration_channels
+        Channel codes whose records are acceleration (integrated to velocity), e.g. ``("HG",)``;
+        picks of other channels start as velocity. Saved picks keep their units.
+    model
+        Velocity model for the take-off angles of the duration table ("Save table"): a TauP model
+        or the path of a ``.nd`` file; default ``geometry.taup_model()`` (southern Korea).
     """
 
     def __init__(self, waveform_dir, phase, picks=None, output_dir=None, stations=None,
@@ -288,7 +295,7 @@ class PLDPicker:
         return _cached(self._windows, _window_key(p), make)
 
     def curve(self, station=None):
-        """Duration-misfit trade-off curve over :func:`pld.default_durations`
+        """Duration-misfit trade-off curve over ``pld.default_durations``
         (recomputed only when the window, start or iteration count changes)."""
         p = self.picks[station or self.current]
         w = self.windows(p.station)
@@ -301,16 +308,17 @@ class PLDPicker:
         if self.duration_range is None:
             return pld.default_durations(p.start, windows.dt)
         low, high = self.duration_range
-        # PLD returns a centered ASTF with the extraction window's length.
-        # Never scan supports extending beyond that representable time axis.
+        # PLD returns a centered ASTF as long as the cut window; never scan
+        # supports that extend beyond that time axis.
         high = min(max(high, p.duration), pld.lag_axis_limits(len(windows.x), windows.dt)[1] - p.start)
         step = max(self.duration_step or windows.dt, windows.dt)
         if high < low:
-            raise ValueError("Extraction window is too short for this ASTF support scan")
+            raise ValueError(f"{p.station} {p.phase}: the cut window is too short to scan supports of {low:g} s "
+                             "or more from this start; lengthen it (Cut from, Cut to under More settings)")
         return np.arange(low, high + step*.1, step)
 
     def compute(self, station=None):
-        """ASTF of the current settings (cached), exactly as :func:`pld.retrieve_astf`."""
+        """ASTF of the current settings (cached), exactly as ``pld.retrieve_astf``."""
         p = self.picks[station or self.current]
         # cached windows carry the pick they were cut with; only the window
         # settings in _window_key must match, start/duration come from p
@@ -485,10 +493,10 @@ class PLDPicker:
 
     def duration_table(self, path=None, qc=True, model=None):
         """Duration table of the accepted stations, ready for the inversion
-        (columns of :data:`io.TABLE_COLUMNS`, sorted by azimuth).
+        (columns of ``io.TABLE_COLUMNS``, sorted by azimuth).
 
-        qc=True keeps ASTFs with VR >= VR_THRESHOLD only (all rows
-        ``Used = 1``).  ``model``: TauP model for the take-off angles
+        ``qc=True`` keeps ASTFs with VR >= VR_THRESHOLD only (all rows
+        ``Used = 1``); ``model`` is the TauP model for the take-off angles
         (default: the picker's ``model``).  Written to ``path`` if given.
         """
         from .geometry import takeoff_angles
@@ -1027,22 +1035,25 @@ class EventPicker:
 
     Parameters
     ----------
-    folder     : a waveform folder (``Main/``, ``EGF/``), or a folder of them,
-                 one per EGF.  ``event.json`` in the waveform folder or in
-                 ``folder`` gives ``latitude``, ``longitude``, ``depth_km`` and
-                 ``mw`` of the target; optional ``velocity_model`` (``.nd`` file,
-                 relative to the json file) and ``acceleration_channels``.
-    output_dir : where results are written: ``picks.csv``, the ASTFs and
-                 ``tauc_table.csv`` (the input of the inversion); one subfolder
-                 per EGF folder when there are several.  An existing session
-                 there is resumed.
-    picks      : starting values: a picks CSV (one EGF folder) or
-                 {EGF folder name: CSV}; stations without one start from
-                 :func:`pld.suggest_settings` for the target magnitude
-    phases     : phases to pick
-    **options  : further :class:`PLDPicker` arguments (e.g. ``stations``,
-                 ``defaults``, ``display_window``)
+    folder
+        A waveform folder (``Main/``, ``EGF/``), or a folder of them, one per EGF. ``event.json``
+        in the waveform folder or in ``folder`` gives ``latitude``, ``longitude``, ``depth_km`` and
+        ``mw`` of the target; optional ``velocity_model`` (``.nd`` file, relative to the json file)
+        and ``acceleration_channels``.
+    output_dir
+        Where results are written: ``picks.csv``, the ASTFs and ``tauc_table.csv`` (the input of
+        the inversion); one subfolder per EGF folder when there are several. An existing session
+        there is resumed.
+    picks
+        Starting values: a picks CSV (one EGF folder) or {EGF folder name: CSV}; stations without
+        one start from ``pld.suggest_settings`` for the target magnitude.
+    phases
+        Phases to pick.
+    **options
+        Further ``PLDPicker`` arguments (e.g. ``stations``, ``defaults``, ``display_window``).
 
+    Notes
+    -----
     Records of channels whose instrument code (second letter) is ``N`` or ``G``
     are treated as acceleration unless ``event.json`` lists
     ``acceleration_channels``; the widget states which.
@@ -1084,7 +1095,7 @@ class EventPicker:
 
     @property
     def picker(self):
-        """The :class:`PLDPicker` shown (current EGF folder and phase)."""
+        """The ``PLDPicker`` shown (current EGF folder and phase)."""
         return self.pickers[self.pair, self.phase]
 
     def show(self, pair=None, phase=None):

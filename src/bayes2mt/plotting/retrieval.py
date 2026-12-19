@@ -74,13 +74,18 @@ def _variance_reduction(recon, data):
 def retrieval_waveforms(tr_main, tr_egf, astf_s, astf_sms, pick_s=None, pick_sms=None):
     """Cut and filter the windows of panels (a)-(c).
 
-    tr_main, tr_egf : obspy Traces of the transverse component (accelerometer
-                      records already integrated to velocity)
-    astf_s, astf_sms: ``io.ASTF`` of direct S and SmS at this station
-    pick_s, pick_sms: the target's S and SmS picks [s after the SAC reference
-                      time]; default: SAC headers ``t0`` (S) and ``a`` (SmS)
+    Both events are cut at the target's pick times (origin-time alignment).
 
-    Both events are cut at the TARGET's pick times (origin-time alignment).
+    Parameters
+    ----------
+    tr_main, tr_egf
+        ObsPy Traces of the transverse component (accelerometer records
+        already integrated to velocity).
+    astf_s, astf_sms
+        ``io.ASTF`` of direct S and SmS at this station.
+    pick_s, pick_sms
+        The target's S and SmS picks [s after the SAC reference time];
+        default: SAC headers ``t0`` (S) and ``a`` (SmS).
     """
     sac = tr_main.stats.sac
     t_s_pick = float(sac.t0) if pick_s is None else float(pick_s)
@@ -230,17 +235,26 @@ def plot_astf_retrieval(wf, astf_s, astf_sms, curve_s, curve_sms, duration_s, du
                         astf_xlim=None, astf_ylim=None, tradeoff_xlim=None, tradeoff_ylim=None):
     """Draw the five-panel ASTF retrieval figure.
 
-    wf                  : ``RetrievalWaveforms`` from :func:`retrieval_waveforms`
-    astf_s, astf_sms    : ``io.ASTF`` of direct S and SmS
-    curve_s, curve_sms  : (durations [s], misfit) from ``pld.tradeoff_curve``
-    duration_s/_sms     : support durations chosen for the PLD [s]
-    station, distance_km, azimuth [deg], ml_target, ml_egf : panel (a) text
-                          (distance and azimuth are truncated to integers;
-                          magnitudes are optional)
-    astf_xlim, astf_ylim, tradeoff_xlim, tradeoff_ylim : axis ranges of (d)
-                          and (e); default from the data
+    Parameters
+    ----------
+    wf
+        ``RetrievalWaveforms`` from ``retrieval_waveforms``.
+    astf_s, astf_sms
+        ``io.ASTF`` of direct S and SmS.
+    curve_s, curve_sms
+        (durations [s], misfit) from ``pld.tradeoff_curve``.
+    duration_s, duration_sms
+        Support durations chosen for the PLD [s].
+    station, distance_km, azimuth, ml_target, ml_egf
+        Text of panel (a); azimuth in degrees.  Distance and azimuth are
+        truncated to integers; magnitudes are optional.
+    astf_xlim, astf_ylim, tradeoff_xlim, tradeoff_ylim
+        Axis ranges of (d) and (e); default from the data.
 
-    Returns (fig, axes) with axes in panel order (a)-(e).
+    Returns
+    -------
+    fig, axes
+        The figure, and its axes in panel order (a)-(e).
     """
     use_style()
     # font.size is set and restored by hand: rc_context would also restore the

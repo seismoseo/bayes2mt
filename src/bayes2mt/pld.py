@@ -7,14 +7,17 @@ both SAC files have their origin as reference time, and the target event's
 pick is used to cut BOTH windows, so the ASTF onset carries the differential
 travel time between target and EGF.
 
-Pick headers read from the SAC files:
-    P   : header ``a`` on the vertical (Z) component, window -0.5 .. +0.5 s
-    S   : header ``t0`` on the transverse (T) component, window -0.5 .. +1.0 s
-    SmS : header ``a`` on the transverse (T) component, window -0.5 .. +1.0 s
+Arrival times read from the target's SAC headers, and the default cut windows:
+
+- P: header ``a`` of the vertical (Z) record, window -0.5 to +0.5 s;
+- S: header ``t0`` of the transverse (T) record, window -0.5 to +1.0 s;
+- SmS: header ``a`` of the transverse (T) record, window -0.5 to +1.0 s.
 
 The deconvolution iterates
+
     h   = F + tau conj(U0) (U1 - F U0)            (Landweber step, in frequency)
     F   = P_C[ P_+[h] ]                           (positivity, then compact support)
+
 with tau = 1 / max|U0|^2, U0 = EGF spectrum, U1 = phase-shifted target spectrum.
 The support [start, start + duration] of each station is chosen from the
 duration-misfit trade-off curve (``tradeoff_curve``).
@@ -83,18 +86,23 @@ def pl_deconv(y, x, dt, start, end, pad_n, iter_max=100):
 
     Parameters
     ----------
-    y, x     : target and EGF windows (same length, same sampling)
-    dt       : sampling interval [s]
-    start,end: support of the ASTF [s] on the deconvolution time axis
-    pad_n    : number of zeros appended to both windows (Seo et al., 2026,
-               used ``pad_n = len(x)``)
-    iter_max : number of Landweber iterations
+    y, x
+        Target and EGF windows (same length, same sampling).
+    dt
+        Sampling interval [s].
+    start, end
+        Support of the ASTF [s] on the deconvolution time axis.
+    pad_n
+        Number of zeros appended to both windows (Seo et al., 2026, used ``pad_n = len(x)``).
+    iter_max
+        Number of Landweber iterations.
 
-    Returns (astf, t, vr): the ASTF and its time axis after removing the pad,
-    and the variance reduction [%] of the waveform reconstruction
-    ``x * astf`` over the unpadded window.
-
-    The reconstruction VR is evaluated once, after the last iteration.
+    Returns
+    -------
+    astf, t, vr
+        The ASTF and its time axis after removing the pad, and the variance
+        reduction [%] of the waveform reconstruction ``x * astf`` over the
+        unpadded window, evaluated once, after the last iteration.
     """
     F, t_F, vr = _pl_deconv_many(y, x, dt, start, [end], pad_n, iter_max)
     F, vr = F[0], float(vr[0])
@@ -118,7 +126,7 @@ def tradeoff_curve(y, x, dt, start, durations, iter_max=100):
 
 
 def lag_axis_limits(n, dt):
-    """First and last lag [s] of the ASTF time axis that :func:`pl_deconv` returns
+    """First and last lag [s] of the ASTF time axis that ``pl_deconv`` returns
     for windows of ``n`` samples padded with ``n`` zeros (``pad_n = len(x)``):
     the support of an ASTF must lie between them."""
     t_F = (np.arange(2 * n) - (n - 1)) * dt           # as in _pl_deconv_many: lag 0 at sample n - 1
@@ -226,13 +234,29 @@ def normalize_area(t, f):
 class Pick:
     """Processing choices for one station and phase (one row of a picks table).
 
-    start, duration : ASTF support [s] on the lag axis (0 = target and EGF
-                      aligned on their origin times)
-    shift           : extra time shift applied to the EGF window [s]
-    channel         : instrument code, as in the SAC file names (e.g. "HH")
-    units           : "velocity" or "acceleration" (integrated to velocity
-                      before processing)
-    interpolate     : resample both traces to 500 Hz (Lanczos, a=20)
+    Attributes
+    ----------
+    station, phase, network
+        Station code, "P", "S" or "SmS", and network code.
+    channel
+        Instrument code, as in the SAC file names (e.g. "HH").
+    units
+        "velocity" or "acceleration" (integrated to velocity before processing).
+    start, duration
+        ASTF support [s] on the lag axis (0 = target and EGF aligned on their
+        origin times).
+    shift
+        Extra time shift applied to the EGF window [s].
+    freqmin, freqmax, filter_mode
+        The filter: "highpass" at ``freqmin``, "bandpass" from ``freqmin`` to
+        ``freqmax``, or "auto" (high-pass when ``freqmax`` is at or above the
+        Nyquist frequency).
+    iter_max
+        Number of Landweber iterations.
+    interpolate
+        Resample both traces to 500 Hz (Lanczos, a=20).
+    window_start, window_end
+        The cut window [s from the arrival]; ``None`` keeps the phase default.
     """
     station: str
     phase: str
@@ -314,10 +338,12 @@ def prepare_windows(main_sac, egf_sac, pick):
     t_pick = float(tr_main.stats.sac[header])
     out = []
     refs = []
-    for tr, shift in ((tr_main, 0.0), (tr_egf, pick.shift)):
+    for who, tr, shift in (("target", tr_main, 0.0), ("EGF", tr_egf, pick.shift)):
         t_ref = tr.stats.starttime - tr.stats.sac.b + t_pick + shift
         if tr.stats.starttime > t_ref + start + tr.stats.delta or tr.stats.endtime < t_ref + end - tr.stats.delta:
-            raise ValueError("Requested extraction window exceeds waveform coverage")
+            raise ValueError(f"{pick.station} {pick.phase}: the {who} record does not cover the cut window "
+                             f"({start:g} to {end:g} s from the arrival); shorten the window "
+                             "(window_start, window_end)")
         w = filter_trace(tr, pick)
         w = w.slice(t_ref + start, t_ref + end).detrend("demean").taper(0.05)
         out.append(w)
@@ -339,7 +365,9 @@ def retrieve_astf(windows, pick=None):
                          len(windows.x), p.iter_max)
     if (p.window_start is not None or p.window_end is not None) and (
             p.start < t[0] - 1.01*windows.dt or p.start+p.duration > t[-1] + 1.01*windows.dt):
-        raise ValueError("ASTF support exceeds the returned lag axis; lengthen the extraction window or shorten the support")
+        raise ValueError(f"{p.station} {p.phase}: the support ({p.start:g} to {p.start + p.duration:g} s) "
+                         f"does not fit on the lag axis of the cut window ({t[0]:.2f} to {t[-1]:.2f} s); "
+                         "lengthen the window (window_start, window_end) or shorten the support")
     return ASTF(t - p.shift, f, float(vr), p.station, p.phase)
 
 

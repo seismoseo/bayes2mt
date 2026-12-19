@@ -278,23 +278,34 @@ def plot_sdm_summary(offset, mechanism, best, samples, azimuth, phase, observed,
                      tauc_max=None):
     """Assemble the four-panel summary figure.
 
-    offset      (east, north) of the target relative to the EGF [m]
-                (``relative_offset`` of a ``relloc.RelLoc``)
-    mechanism   (strike, dip, rake) of the identified fault plane [deg]
-    best        ``moments.physical`` of the model drawn in black (e.g. the
-                deterministic SDP solution or the posterior medoid); its
-                predictions are the black symbols in (c) and (d)
-    samples     ``moments.physical`` of the posterior ensemble
+    Parameters
+    ----------
+    offset
+        (east, north) of the target relative to the EGF [m]
+        (``relative_offset`` of a ``relloc.RelLoc``).
+    mechanism
+        (strike, dip, rake) of the identified fault plane [deg].
+    best
+        ``moments.physical`` of the model drawn in black (e.g. the
+        deterministic SDP solution or the posterior medoid); its predictions
+        are the black symbols in (c) and (d).
+    samples
+        ``moments.physical`` of the posterior ensemble.
     azimuth, phase, observed, predicted
-                one entry per measured duration [deg, -, s, s]
+        One entry per measured duration [deg, -, s, s].
     target_label, egf_label, best_label
-                texts of the symbol key
-    n_samples   posterior samples drawn in (b), chosen without replacement
-                with ``numpy.random.RandomState(seed)``
-    location_extent, ellipse_extent [m], tauc_max [s]
-                axis ranges of (a), (b) and (c, d); default from the data
+        Texts of the symbol key.
+    n_samples, seed
+        Posterior samples drawn in (b), chosen without replacement with
+        ``numpy.random.RandomState(seed)``.
+    location_extent, ellipse_extent, tauc_max
+        Axis ranges of (a) and (b) [m] and of (c, d) [s]; default from the
+        data.
 
-    Returns (fig, axes) with axes keyed "a", "b", "c", "d", "key".
+    Returns
+    -------
+    fig, axes
+        The figure, and its axes keyed "a", "b", "c", "d", "key".
     """
     use_style()
     rng = np.random.RandomState(seed)
