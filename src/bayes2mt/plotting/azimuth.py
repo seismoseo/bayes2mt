@@ -45,8 +45,12 @@ def _panel(ax, astfs, azimuths, onsets, color, title, highlight, scale, xlim):
 
 
 def _time_step(xlim):
+    """Tick step: the smallest of 0.05, 0.1, 0.2, 0.5, 1, 2, 5, ... s that gives at most 10 intervals."""
     span = xlim[1] - xlim[0]
-    return 0.05 if span <= 0.5 else 0.1 if span <= 1.0 else 0.2
+    for step in (0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0):
+        if span <= 10 * step + 1e-9:
+            return step
+    return span / 10
 
 
 def time_limits(panels, margin=0.02, step=0.05):

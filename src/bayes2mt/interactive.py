@@ -137,17 +137,24 @@ class PLDPicker:
     acceleration_channels : channel codes whose records are acceleration
                    (integrated to velocity), e.g. ``("HG",)``; picks of other
                    channels start as velocity.  Saved picks keep their units.
+    model        : velocity model for the take-off angles of the duration
+                   table ("Save table"): a TauP model or the path of a ``.nd``
+                   file; default ``geometry.taup_model()`` (southern Korea)
     """
 
     def __init__(self, waveform_dir, phase, picks=None, output_dir=None, stations=None,
                  evla=None, evlo=None, evdp=None, defaults=None, display_window=None,
                  duration_range=None, duration_step=None, slider_ranges=None, astf_window=None,
-                 acceleration_channels=()):
+                 acceleration_channels=(), model=None):
         if phase not in pld.PHASE_SETUP:
             raise ValueError(f"phase must be one of {list(pld.PHASE_SETUP)}")
         self.waveform_dir, self.phase = Path(waveform_dir), phase
         self.output_dir = Path(output_dir) if output_dir is not None else None
         self.hypocenter = (evla, evlo, evdp)
+        if isinstance(model, (str, Path)):
+            from .geometry import taup_model
+            model = taup_model(str(model))
+        self.model = model
         self.display_window = tuple(display_window or (-pld.WINDOW_BEFORE, DISPLAY_AFTER))
         self.duration_range = None if duration_range is None else tuple(duration_range)
         self.duration_step = duration_step
@@ -434,7 +441,7 @@ class PLDPicker:
 
         qc=True keeps ASTFs with VR >= VR_THRESHOLD only (all rows
         ``Used = 1``).  ``model``: TauP model for the take-off angles
-        (default ``geometry.taup_model()``).  Written to ``path`` if given.
+        (default: the picker's ``model``).  Written to ``path`` if given.
         """
         from .geometry import takeoff_angles
         evla, evlo, evdp = self.hypocenter
@@ -454,7 +461,7 @@ class PLDPicker:
                              Used=int(a.vr >= VR_THRESHOLD), t1=pld.onset_time(a.t, a.f)))
         tab = pd.DataFrame(rows, columns=TABLE_COLUMNS[:-1])
         tab["toa"] = (takeoff_angles(evla, evlo, evdp, tab["latitude"], tab["longitude"], self.phase,
-                                     model) if len(tab) else [])
+                                     model if model is not None else self.model) if len(tab) else [])
         if path is not None:
             tab.to_csv(path, index=False)
         return tab
