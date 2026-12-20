@@ -37,7 +37,7 @@ predicted durations τc.*
 - **Figures** of the ASTFs by azimuth, the rupture ellipse and the fit to the durations, and a corner plot of the
   posterior.
 
-## The example
+## The examples
 
 <div class="grid cards" markdown>
 
@@ -47,6 +47,13 @@ predicted durations τc.*
 
     41 stations 7–99 km away, 101 station–phase pairs (P, S and SmS), 88 ASTFs kept. A rupture 205 m long whose
     centroid moved mostly down-dip; the paper's values, within sampling variation.
+
+- :material-vector-circle: **[Dynamic ruptures](examples/dynamic_ruptures.md)** — simulated, with known moments
+
+    ---
+
+    Four Mw 3.9 dynamic ruptures simulated with FD3D_TSN, crack-like and pulse-like, bilateral and unilateral, seen
+    along the rays of the Haenam example. What second-degree moments are, and the inversion against the truth.
 
 </div>
 

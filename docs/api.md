@@ -14,8 +14,8 @@ listed here, module by module, from the docstrings.
 | [`deterministic`](#bayes2mt.deterministic) | Semidefinite-program inversion |
 | [`bayesian`](#bayes2mt.bayesian) | Hierarchical Bayesian inversion |
 | [`moments`](#bayes2mt.moments) | Parameterization, physical parameters, medoid, HDI |
-| [`stressdrop`](#bayes2mt.stressdrop) | Stress drop of an elliptical crack |
-| [`synthetic`](#bayes2mt.synthetic) | Synthetic ASTFs and durations of an elliptical rupture |
+| [`stressdrop`](#bayes2mt.stressdrop) | Stress drop of an elliptical crack; static stress drop of a slip distribution |
+| [`synthetic`](#bayes2mt.synthetic) | Synthetic ASTFs, durations and second moments of known ruptures (kinematic, or any slip-rate model) |
 | [`plotting`](#bayes2mt.plotting) | Figures |
 | [`io`](#bayes2mt.io), [`config`](#bayes2mt.config) | File formats and constants |
 

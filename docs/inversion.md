@@ -56,7 +56,7 @@ ensemble, per_chain = bayesian.run(bayesian.build(G, table["tauc"]), n_jobs=8)
 | Chains | 20 (`bayesian.build(..., n_chains=)`) | Each chain has its own seed, so the result does not depend on `n_jobs`. |
 | Iterations | 1,000,000 per chain, burn-in 50,000, every 100th kept | 190,000 samples. |
 | Priors | `bayesian.Priors()` | τc from 10 ms to 0.8 s; see below for larger events. |
-| Data noise | `bayesian.Noise()`: uniform, 0 to 0.05 s | Sampled with the model (hierarchical): the data decide how closely to fit. |
+| Data noise | `bayesian.Noise()`: uniform, 0 to 0.05 s | Sampled with the model (hierarchical): the data decide how closely to fit. `bayesian.Noise(std=0.006)` fixes it instead, for exact synthetic durations; chains that start far from the data then need a longer burn-in (the [dynamic-rupture example](examples/dynamic_ruptures.md) uses 10⁶ iterations). |
 | Seed | 620 | `seed=None` for an unseeded run. |
 | `n_jobs` | one process per chain | On a shared machine, set it to the cores you may use. |
 

@@ -91,8 +91,9 @@ nav:
       - From durations to rupture: inversion.md
       - Files and conventions: formats.md
       - Upgrading from 0.1: upgrading.md
-  - Example:
+  - Examples:
       - Haenam 2020, Mw 3.4: examples/haenam2020.md
+      - Dynamic ruptures: examples/dynamic_ruptures.md
   - Reference:
       - Python API: api.md
       - Troubleshooting: troubleshooting.md

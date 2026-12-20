@@ -4,7 +4,8 @@
 Model: the six Cholesky parameters x0..x5 (see ``moments``) with uniform
 priors.  Data: apparent durations tau_c(s).  Forward model:
 tau_c = 2 sqrt(G m2(x)).  The data-noise standard deviation is itself
-sampled (hierarchical), uniform on [std_min, std_max].
+sampled (hierarchical), uniform on [std_min, std_max], unless a fixed value
+is given (``Noise(std=...)``).
 
 Default settings: 20 chains, 1,000,000 iterations, 50,000 burn-in, every
 100th sample kept (190,000 samples), starting states drawn from the priors
@@ -42,10 +43,19 @@ class Priors:
 
 @dataclass
 class Noise:
-    """Hierarchical data-noise prior: std ~ U(std_min, std_max) [s]."""
+    """Data-noise standard deviation [s].
+
+    By default it is sampled (hierarchical): std ~ U(std_min, std_max).  With
+    ``std`` it is fixed at that value instead and not sampled, for example
+    for exact synthetic durations, whose own noise level would shrink toward
+    zero, with ``std`` set to the measurement error of real durations.  A
+    chain that starts far from the data then moves toward it slowly: give
+    ``run`` a longer burn-in (example 04 uses 10**6 iterations).
+    """
     std_min: float = 0.0
     std_max: float = 0.05
     std_perturb_std: float = 0.005
+    std: float | None = None
 
 
 def starting_states(priors, n_chains, seed=SEED):
@@ -81,9 +91,15 @@ def build(G, tauc, priors=None, noise=None, n_chains=20, seed=SEED):
                        x1 * x2 + a3 * x4, x2 * x2 + x4 * x4 + 10 ** (2 * x5)])
         return 2 * np.sqrt(G @ m2)[:, 0]
 
-    target = bb.likelihood.Target(name=TARGET, dobs=np.asarray(tauc, float),
-                                  std_min=noise.std_min, std_max=noise.std_max,
-                                  std_perturb_std=noise.std_perturb_std, noise_is_correlated=False)
+    if noise.std is None:
+        target = bb.likelihood.Target(name=TARGET, dobs=np.asarray(tauc, float),
+                                      std_min=noise.std_min, std_max=noise.std_max,
+                                      std_perturb_std=noise.std_perturb_std, noise_is_correlated=False)
+    else:
+        if not noise.std > 0:
+            raise ValueError("a fixed noise standard deviation must be positive")
+        target = bb.likelihood.Target(name=TARGET, dobs=np.asarray(tauc, float),
+                                      covariance_mat_inv=1.0 / noise.std ** 2)
     likelihood = bb.likelihood.LogLikelihood(targets=target, fwd_functions=forward)
     if seed is not None:
         # BayesBay draws the starting noise level from Python's ``random``

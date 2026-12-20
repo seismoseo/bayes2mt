@@ -149,6 +149,7 @@ convergence.
 | `01_pld_picker` | Check the example folder and pick the ASTFs of all phases with `EventPicker`; the same steps as plain method calls. |
 | `02_astf_retrieval` | Re-create all ASTFs from `picks.csv`, build the duration table, locate the EGF relative to the target, and plot the ASTFs by azimuth. |
 | `03_sdm_inversion` | Choose the fault plane, run the Bayesian inversion, check convergence, and draw the summary and corner plots. |
+| `04_dynamic_ruptures` | Four dynamic ruptures simulated with FD3D_TSN (Premus et al., 2020), with known second moments: exact ASTFs along the rays of the example, the inversion, and its results against the truth. |
 
 The example event is the 2020-05-03 Mw 3.4 Haenam earthquake (South Korea), with 101 station–phase pairs (P, S and SmS).
 Its duration table (88 durations with VR ≥ 70 %) is that of event 16 in the archive of Seo et al. (2026), and
@@ -232,6 +233,8 @@ bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10
 | Bayesian inversion: sampled data noise (hierarchical) | `bayesian` | [Malinverno & Briggs (2004)](https://doi.org/10.1190/1.1778243) |
 | Representative model (medoid) | `moments` | [Mills et al. (2025)](https://doi.org/10.1029/2024JH000472) |
 | Stress drop of an elliptical crack | `stressdrop` | [Eshelby (1957)](https://doi.org/10.1098/rspa.1957.0133); [McGuire & Kaneko (2018)](https://doi.org/10.1093/gji/ggy201) |
+| Static stress drop of a slip distribution, and its average | `stressdrop` | [Andrews (1980)](https://doi.org/10.1029/JB085iB07p03867); [Ripperger & Mai (2004)](https://doi.org/10.1029/2004GL020594); [Noda et al. (2013)](https://doi.org/10.1093/gji/ggt074) |
+| Dynamic ruptures of example 04 | `synthetic`, `examples/data/dynamic` | [Premus et al. (2020)](https://doi.org/10.1785/0220190374); [Harris et al. (2018)](https://doi.org/10.1785/0220170222) |
 | Default velocity model for take-off angles | `geometry` | Kim & Kim (1983), as a 1-D gradient model |
 
 ### Software
@@ -247,11 +250,13 @@ bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10
 | [pandas](https://pandas.pydata.org) | Tables | [McKinney (2010)](https://doi.org/10.25080/Majora-92bf1922-00a) |
 | [Matplotlib](https://matplotlib.org) | Figures | [Hunter (2007)](https://doi.org/10.1109/MCSE.2007.55) |
 | [ipywidgets](https://ipywidgets.readthedocs.io) | Interactive picker | — |
+| [FD3D_TSN](https://github.com/JanPremus/fd3d_TSN) | Simulated the dynamic ruptures of example 04 (not needed to run bayes2mt) | [Premus et al. (2020)](https://doi.org/10.1785/0220190374) |
 
 <details>
 <summary>Full references</summary>
 
 - Agrawal, A., Verschueren, R., Diamond, S., & Boyd, S. (2018). A rewriting system for convex optimization problems. *Journal of Control and Decision*, 5(1), 42–60. https://doi.org/10.1080/23307706.2017.1397554
+- Andrews, D. J. (1980). A stochastic fault model: 1. Static case. *Journal of Geophysical Research: Solid Earth*, 85(B7), 3867–3877. https://doi.org/10.1029/JB085iB07p03867
 - Atterholt, J., & Ross, Z. E. (2022). Bayesian framework for inversion of second-order stress glut moments: Application to the 2019 Ridgecrest sequence mainshock. *Journal of Geophysical Research: Solid Earth*, 127(4). https://doi.org/10.1029/2021JB023780
 - Backus, G. E. (1977). Interpreting the seismic glut moments of total degree two or less. *Geophysical Journal International*, 51(1), 1–25. https://doi.org/10.1111/j.1365-246X.1977.tb04187.x
 - Bertero, M., Bindi, D., Boccacci, P., Cattaneo, M., Eva, C., & Lanza, V. (1997). Application of the projected Landweber method to the estimation of the source time function in seismology. *Inverse Problems*, 13(2), 465–486. https://doi.org/10.1088/0266-5611/13/2/017
@@ -261,6 +266,7 @@ bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10
 - Eshelby, J. D. (1957). The determination of the elastic field of an ellipsoidal inclusion, and related problems. *Proceedings of the Royal Society of London. Series A*, 241(1226), 376–396. https://doi.org/10.1098/rspa.1957.0133
 - Guo, H., Atterholt, J. W., McGuire, J. J., & Thurber, C. (2025). Evidence for low effective stress within the crust of the subducted Gorda plate from the 2022 December Mw 6.4 Ferndale earthquake sequence. *Seismological Research Letters*, 96(3), 1504–1520. https://doi.org/10.1785/0220240078
 - Harris, C. R., Millman, K. J., van der Walt, S. J., et al. (2020). Array programming with NumPy. *Nature*, 585(7825), 357–362. https://doi.org/10.1038/s41586-020-2649-2
+- Harris, R. A., Barall, M., Aagaard, B., Ma, S., Roten, D., Olsen, K., et al. (2018). A suite of exercises for verifying dynamic earthquake rupture codes. *Seismological Research Letters*, 89(3), 1146–1162. https://doi.org/10.1785/0220170222
 - Hunter, J. D. (2007). Matplotlib: A 2D graphics environment. *Computing in Science & Engineering*, 9(3), 90–95. https://doi.org/10.1109/MCSE.2007.55
 - Kim, S. J., & Kim, S. G. (1983). A study on the crustal structure of South Korea by using seismic waves. *Economic and Environmental Geology*, 16(1), 51–61.
 - Kumar, R., Carroll, C., Hartikainen, A., & Martin, O. (2019). ArviZ a unified library for exploratory analysis of Bayesian models in Python. *Journal of Open Source Software*, 4(33), 1143. https://doi.org/10.21105/joss.01143
@@ -276,7 +282,10 @@ bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10
 - Meng, H., McGuire, J. J., & Ben-Zion, Y. (2020). Semiautomated estimates of directivity and related source properties of small to moderate Southern California earthquakes using second seismic moments. *Journal of Geophysical Research: Solid Earth*, 125(4). https://doi.org/10.1029/2019JB018566
 - Mills, C. L., Rudolph, M. L., & Lekić, V. (2025). Exploring and summarizing ensemble solutions to geophysical inverse problems. *Journal of Geophysical Research: Machine Learning and Computation*, 2(4). https://doi.org/10.1029/2024JH000472
 - Mori, J., & Frankel, A. (1990). Source parameters for small events associated with the 1986 North Palm Springs, California, earthquake determined using empirical Green functions. *Bulletin of the Seismological Society of America*, 80(2), 278–295. https://pubs.usgs.gov/publication/70016082
+- Noda, H., Lapusta, N., & Kanamori, H. (2013). Comparison of average stress drop measures for ruptures with heterogeneous stress change and implications for earthquake physics. *Geophysical Journal International*, 193(3), 1691–1712. https://doi.org/10.1093/gji/ggt074
 - O'Donoghue, B., Chu, E., Parikh, N., & Boyd, S. (2016). Conic optimization via operator splitting and homogeneous self-dual embedding. *Journal of Optimization Theory and Applications*, 169(3), 1042–1068. https://doi.org/10.1007/s10957-016-0892-3
+- Premus, J., Gallovič, F., Hanyk, L., & Gabriel, A.-A. (2020). FD3D_TSN: A fast and simple code for dynamic rupture simulations with GPU acceleration. *Seismological Research Letters*, 91(5), 2881–2889. https://doi.org/10.1785/0220190374
+- Ripperger, J., & Mai, P. M. (2004). Fast computation of static stress changes on 2D faults from final slip distributions. *Geophysical Research Letters*, 31(18), L18610. https://doi.org/10.1029/2004GL020594
 - Silver, P. (1983). Retrieval of source-extent parameters and the interpretation of corner frequency. *Bulletin of the Seismological Society of America*, 73(6A), 1499–1511. https://doi.org/10.1785/BSSA07306A1499
 - Virtanen, P., Gommers, R., Oliphant, T. E., et al. (2020). SciPy 1.0: Fundamental algorithms for scientific computing in Python. *Nature Methods*, 17(3), 261–272. https://doi.org/10.1038/s41592-019-0686-2
 
@@ -287,6 +296,13 @@ bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10
 The deterministic inversion follows the MATLAB toolbox of [McGuire (2017)](https://doi.org/10.1785/0220160170) and the scripts of
 [Meng et al. (2020)](https://doi.org/10.1029/2019JB018566).
 We thank Jeff McGuire and Haoran Meng for making them publicly available.
+
+The dynamic ruptures of example 04 were simulated with FD3D_TSN, the finite-difference dynamic-rupture code of Jan
+Premus and František Gallovič ([Premus et al., 2020](https://doi.org/10.1785/0220190374);
+[github.com/JanPremus/fd3d_TSN](https://github.com/JanPremus/fd3d_TSN), GNU General Public License). For these runs
+a local copy of the code was given a forced nucleation front and, for the two pulse-like ruptures, cell-by-cell
+input of the friction parameters; bayes2mt distributes only the resulting slip rates, not the code. We thank Jan
+Premus and František Gallovič for making FD3D_TSN openly available.
 
 ## License
 

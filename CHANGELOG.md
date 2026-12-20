@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Example 04: dynamic ruptures.** Four spontaneous dynamic ruptures of one circular patch (crack-like and
+  pulse-like, bilateral and unilateral, Mw 3.9), simulated with FD3D_TSN (Premus et al., 2020), in
+  `examples/data/dynamic/`. The notebook computes their true second moments, exact ASTFs along the 88 rays of the
+  Haenam example, and inverts the durations: the deterministic solution recovers the true moments and the fault
+  plane, and the Bayesian posteriors hold the truth. Documentation page *Examples → Dynamic ruptures*.
+- **`synthetic.SlipRateModel`**: any slip-rate history on a grid of cells (for example a dynamic-rupture simulation),
+  with its moment, moment rate, rupture time, second-degree moments (`second_moments`) and ASTFs (`astfs`);
+  `synthetic.astfs` and `synthetic.tauc_table` accept it.
+- **`stressdrop.static_stress_drop`** (static stress drop of every cell from a slip distribution, full space,
+  wavenumber domain) and **`stressdrop.energy_based_stress_drop`** (slip-weighted average, Noda et al., 2013).
+- **`bayesian.Noise(std=...)`**: a fixed data-noise standard deviation instead of a sampled one.
+
 ## 0.2.1 (2026-12-20)
 
 ### Fixed

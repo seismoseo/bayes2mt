@@ -8,7 +8,7 @@ example (event 16 of Seo et al., 2026).
                                             # Chromium, and internet access for the
                                             # widget scripts)
 
-Run from the repository root after executing ``examples/02`` and ``examples/03``.
+Run from the repository root after executing ``examples/02``, ``examples/03`` and ``examples/04``.
 """
 from __future__ import annotations
 
@@ -111,11 +111,16 @@ def support_figure(path):
 def notebook_figures():
     """Figures of the executed example notebooks, as the notebooks show them: the
     ASTFs by azimuth and the retrieval at one station (example 02), the inversion
-    summary and the corner plot (example 03)."""
+    summary and the corner plot (example 03), and the ruptures, their slip rates,
+    durations and posteriors (example 04)."""
     wanted = [("02_astf_retrieval", "plot_astfs_by_azimuth(", OUT / "astfs_by_azimuth.png"),
               ("02_astf_retrieval", "plot_astf_retrieval(", TUTORIAL / "astf_retrieval.png"),
               ("03_sdm_inversion", "plot_sdm_summary(", OUT / "sdm_summary.png"),
-              ("03_sdm_inversion", "plot_corner(", TUTORIAL / "corner.png")]
+              ("03_sdm_inversion", "plot_corner(", TUTORIAL / "corner.png"),
+              ("04_dynamic_ruptures", "draw_rupture(ax, m, NAMES[key])", OUT / "dynamic_ruptures.png"),
+              ("04_dynamic_ruptures", "Slip rate 200 m from the hypocenter", OUT / "dynamic_slip_rates.png"),
+              ("04_dynamic_ruptures", "plot_durations(ax, tab.azimuth", OUT / "dynamic_durations.png"),
+              ("04_dynamic_ruptures", "plot_ellipses(ax, truth[key]", OUT / "dynamic_posteriors.png")]
     for name, call, target in wanted:
         nb = json.loads((ROOT / "examples" / f"{name}.ipynb").read_text())
         cell = next(c for c in nb["cells"] if c["cell_type"] == "code" and call in "".join(c["source"]))

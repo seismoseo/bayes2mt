@@ -13,7 +13,7 @@ deterministic  semidefinite-program inversion (CVXPY)
 bayesian       hierarchical Bayesian inversion (BayesBay)
 moments        Cholesky parameterization, physical parameters, medoid, HDI
 stressdrop     elliptical-crack stress drop
-synthetic      kinematic synthetic ASTFs and durations
+synthetic      ASTFs, durations and second moments of known ruptures
 plotting       figures
 io, config     file formats and constants
 """
