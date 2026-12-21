@@ -112,7 +112,7 @@ def notebook_figures():
     """Figures of the executed example notebooks, as the notebooks show them: the
     ASTFs by azimuth and the retrieval at one station (example 02), the inversion
     summary and the corner plot (example 03), and the ruptures, their slip rates,
-    durations and posteriors (example 04)."""
+    durations and posteriors (examples 04 and 05)."""
     wanted = [("02_astf_retrieval", "plot_astfs_by_azimuth(", OUT / "astfs_by_azimuth.png"),
               ("02_astf_retrieval", "plot_astf_retrieval(", TUTORIAL / "astf_retrieval.png"),
               ("03_sdm_inversion", "plot_sdm_summary(", OUT / "sdm_summary.png"),
@@ -120,7 +120,12 @@ def notebook_figures():
               ("04_dynamic_ruptures", "draw_rupture(ax, m, NAMES[key])", OUT / "dynamic_ruptures.png"),
               ("04_dynamic_ruptures", "Slip rate 200 m from the hypocenter", OUT / "dynamic_slip_rates.png"),
               ("04_dynamic_ruptures", "plot_durations(ax, tab.azimuth", OUT / "dynamic_durations.png"),
-              ("04_dynamic_ruptures", "plot_ellipses(ax, truth[key]", OUT / "dynamic_posteriors.png")]
+              ("04_dynamic_ruptures", "plot_ellipses(ax, truth[key]", OUT / "dynamic_posteriors.png"),
+              ("05_complex_ruptures", "draw_sdm(row[1], m)", OUT / "complex_ruptures.png"),
+              ("05_complex_ruptures", "rate / 1e15, color=STYLE[key]", OUT / "complex_moment_rates.png"),
+              ("05_complex_ruptures", "plot_astfs_by_azimuth(panels", OUT / "complex_astfs.png"),
+              ("05_complex_ruptures", "plot_durations(ax, tab.azimuth", OUT / "complex_durations.png"),
+              ("05_complex_ruptures", "plot_ellipses(ax, truth[key]", OUT / "complex_posteriors.png")]
     for name, call, target in wanted:
         nb = json.loads((ROOT / "examples" / f"{name}.ipynb").read_text())
         cell = next(c for c in nb["cells"] if c["cell_type"] == "code" and call in "".join(c["source"]))

@@ -24,7 +24,7 @@ bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10
 | Representative model (medoid) | `moments` | Mills et al. (2025) |
 | Stress drop of an elliptical crack | `stressdrop` | Eshelby (1957); McGuire & Kaneko (2018) |
 | Static stress drop of a slip distribution, and its average | `stressdrop` | Andrews (1980); Ripperger & Mai (2004); Noda et al. (2013) |
-| Dynamic ruptures of example 04 | `synthetic`, `examples/data/dynamic` | Premus et al. (2020); Harris et al. (2018) |
+| Dynamic ruptures of examples 04 and 05 | `synthetic`, `examples/data/dynamic` | Premus et al. (2020); Harris et al. (2018) |
 | Default velocity model for take-off angles | `geometry` | Kim & Kim (1983), as a 1-D gradient model |
 
 ## Software
@@ -40,17 +40,17 @@ bayes2mt 0.1.3, are archived at [doi:10.5281/zenodo.24281983](https://doi.org/10
 | [pandas](https://pandas.pydata.org) | Tables | McKinney (2010) |
 | [Matplotlib](https://matplotlib.org) | Figures | Hunter (2007) |
 | [ipywidgets](https://ipywidgets.readthedocs.io) | Interactive picker | — |
-| [FD3D_TSN](https://github.com/JanPremus/fd3d_TSN) | Simulated the dynamic ruptures of example 04 (not needed to run bayes2mt) | Premus et al. (2020) |
+| [FD3D_TSN](https://github.com/JanPremus/fd3d_TSN) | Simulated the dynamic ruptures of examples 04 and 05 (not needed to run bayes2mt) | Premus et al. (2020) |
 
 The deterministic inversion follows the MATLAB toolbox of McGuire (2017) and the scripts of Meng et al. (2020).
 We thank Jeff McGuire and Haoran Meng for making them publicly available.
 
-The dynamic ruptures of example 04 were simulated with FD3D_TSN, the finite-difference dynamic-rupture code of Jan
-Premus and František Gallovič ([Premus et al., 2020](https://doi.org/10.1785/0220190374);
+The dynamic ruptures of examples 04 and 05 were simulated with FD3D_TSN, the finite-difference dynamic-rupture code
+of Jan Premus and František Gallovič ([Premus et al., 2020](https://doi.org/10.1785/0220190374);
 [github.com/JanPremus/fd3d_TSN](https://github.com/JanPremus/fd3d_TSN), GNU General Public License). For these runs
-a local copy of the code was given a forced nucleation front and, for the two pulse-like ruptures, cell-by-cell
-input of the friction parameters; bayes2mt distributes only the resulting slip rates, not the code. We thank Jan
-Premus and František Gallovič for making FD3D_TSN openly available.
+a local copy of the code was given a forced nucleation front and, for the two pulse-like ruptures of example 04,
+cell-by-cell input of the friction parameters; bayes2mt distributes only the resulting slip rates, not the code.
+We thank Jan Premus and František Gallovič for making FD3D_TSN openly available.
 
 ## Reference list
 

@@ -9,6 +9,11 @@
   `examples/data/dynamic/`. The notebook computes their true second moments, exact ASTFs along the 88 rays of the
   Haenam example, and inverts the durations: the deterministic solution recovers the true moments and the fault
   plane, and the Bayesian posteriors hold the truth. Documentation page *Examples → Dynamic ruptures*.
+- **Example 05: ruptures with some complexity.** Two more FD3D_TSN ruptures (Mw 3.8–3.9) in
+  `examples/data/dynamic/`: uneven (random) stress on a long patch tilted 30° on the fault, and two asperities
+  joined by a low-stress area. The same steps as example 04: the posteriors hold all true values, recover the tilt
+  and the direction of growth, and resolve the width less well (about ±20 %); the SDMs describe the two-asperity
+  rupture as one ellipse. Documentation page *Examples → Complex ruptures*.
 - **`synthetic.SlipRateModel`**: any slip-rate history on a grid of cells (for example a dynamic-rupture simulation),
   with its moment, moment rate, rupture time, second-degree moments (`second_moments`) and ASTFs (`astfs`);
   `synthetic.astfs` and `synthetic.tauc_table` accept it.

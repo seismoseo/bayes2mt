@@ -55,6 +55,13 @@ predicted durations τc.*
     Four Mw 3.9 dynamic ruptures simulated with FD3D_TSN, crack-like and pulse-like, bilateral and unilateral, seen
     along the rays of the Haenam example. What second-degree moments are, and the inversion against the truth.
 
+- :material-vector-polyline: **[Complex ruptures](examples/complex_ruptures.md)** — uneven stress, two asperities
+
+    ---
+
+    Two Mw 3.8–3.9 dynamic ruptures with some complexity, also simulated with FD3D_TSN: a long patch tilted on the
+    fault with a random stress, and two asperities. What the second-degree moments recover, and what they cannot.
+
 </div>
 
 ## Get started
