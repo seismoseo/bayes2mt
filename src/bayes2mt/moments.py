@@ -42,7 +42,8 @@ def predict_tauc(G, m2):
 def variance_reduction(obs, pred):
     """Demeaned variance reduction [%] (= 100 R^2), along the last axis."""
     obs, pred = np.asarray(obs, float), np.asarray(pred, float)
-    return (1.0 - np.sum((obs - pred) ** 2, axis=-1) / np.sum((obs - obs.mean()) ** 2)) * 100.0
+    total = np.sum((obs - obs.mean(axis=-1, keepdims=True)) ** 2, axis=-1)
+    return (1.0 - np.sum((obs - pred) ** 2, axis=-1) / total) * 100.0
 
 
 # ---------------------------------------------------------- physical conversion
